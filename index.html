@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ear trainer</title>
+<meta name="claude:search" content="A phone ear-training app for piano practice. It plays a note or an interval, and you answer by playing it on your piano, singing it, or tapping a keyboard on screen; the microphone checks your answer. Timed 5, 15 or 25 minute sessions with levels that move up as you improve, a score at the end and a simple progress page.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ear trainer">
+<meta name="theme-color" content="#2340a8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0d1230);--ink:light-dark(#111633,#eef0fb);--soft:light-dark(#5b6283,#a6acd0);
+--field:#2340a8;--fieldink:#ffffff;--line:light-dark(#e3e6f2,#252c58);--card:light-dark(#f3f5fc,#161d45);
+--acc:#ff6b4a;--good:#1fa96b;--bad:#e5484d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+h1,h2,h3{font-family:Sora,Inter,sans-serif;line-height:1.08;margin:0}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;min-height:44px}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+.screen{display:none;min-height:100%;flex-direction:column}
+.screen.on{display:flex}
+header{background:var(--field);color:var(--fieldink);padding:calc(env(safe-area-inset-top) + 18px) 20px 22px}
+header .row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+header h1{font-size:34px;font-weight:800}
+header p{margin:6px 0 0;opacity:.85}
+main{flex:1;padding:20px 20px calc(env(safe-area-inset-bottom) + 24px);max-width:640px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+.big{background:var(--acc);color:#fff;font-family:Sora,sans-serif;font-weight:700;font-size:20px;border-radius:16px;padding:16px 20px;width:100%}
+.ghost{border:2px solid var(--line);border-radius:14px;padding:10px 16px;font-weight:600}
+.link{color:var(--fieldink);font-weight:600;padding:0 4px;text-decoration:underline;text-underline-offset:3px}
+.label{font-weight:600;font-size:14px;color:var(--soft);margin-bottom:8px}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.seg button{border:2px solid var(--line);border-radius:14px;padding:10px 6px;font-weight:600;line-height:1.2}
+.seg button small{display:block;font-weight:400;font-size:13px;color:var(--soft)}
+.seg button[aria-pressed=true]{border-color:var(--field);background:var(--field);color:#fff}
+.seg button[aria-pressed=true] small{color:#dfe4ff}
+.parts{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.parts li{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.parts li.off{color:var(--soft)}
+.parts b{font-weight:600}
+.note{font-size:14px;color:var(--soft);margin:0}
+.warn{background:var(--card);border-left:4px solid var(--acc);padding:12px 14px;border-radius:8px;font-size:15px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.stat{background:var(--card);border-radius:14px;padding:12px}
+.stat b{display:block;font-family:Sora,sans-serif;font-size:28px}
+.stat span{font-size:13px;color:var(--soft)}
+/* exercise */
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.timer{font-family:Sora,sans-serif;font-size:22px;font-weight:700}
+.prompt{text-align:center;padding:6px 0}
+.prompt h2{font-size:28px}
+.prompt p{margin:8px 0 0;color:var(--soft);min-height:1.5em}
+.result{font-family:Sora,sans-serif;font-size:24px;font-weight:700;text-align:center;min-height:32px}
+.result.good{color:var(--good)}.result.bad{color:var(--bad)}
+.listen{display:flex;align-items:center;justify-content:center;gap:10px;font-weight:600;color:var(--soft)}
+.dot{width:16px;height:16px;border-radius:50%;background:var(--line);transition:background .1s,transform .1s}
+.dot.hear{background:var(--acc);transform:scale(1.3)}
+.heard{font-family:Sora,sans-serif;font-size:20px;color:var(--ink);min-width:3ch}
+.kb{position:relative;height:clamp(130px,28vh,220px);display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px;user-select:none;-webkit-user-select:none}
+.kb .w{background:#fff;border:2px solid #1a1d2e;border-radius:0 0 10px 10px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:8px;font-weight:600;color:#5b6283;font-size:15px}
+.kb .b{position:absolute;top:0;width:9%;height:60%;background:#1a1d2e;border-radius:0 0 7px 7px;z-index:2;display:flex;align-items:flex-end;justify-content:center;padding-bottom:6px;font-size:11px;color:#9aa0c0}
+.kb .k.lit{background:var(--acc);color:#fff}
+.kb .k.ok{background:var(--good);color:#fff}
+.kb .k.ref{box-shadow:inset 0 -10px 0 #9db0ff}
+.kb .k.dim{opacity:.35}
+.ivals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ivals button{border:2px solid var(--line);border-radius:12px;padding:8px;font-weight:600;line-height:1.2}
+.ivals button small{display:block;font-weight:400;font-size:12px;color:var(--soft)}
+.ivals button.ok{background:var(--good);border-color:var(--good);color:#fff}
+.ivals button.no{background:var(--bad);border-color:var(--bad);color:#fff}
+.actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.lvl{display:flex;justify-content:space-between;font-size:14px;color:var(--soft)}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--field)}
+/* summary */
+.score{font-family:Sora,sans-serif;font-size:72px;font-weight:800;line-height:1}
+.hist{display:flex;flex-direction:column;gap:6px}
+.hist .r{display:grid;grid-template-columns:5.5em minmax(0,1fr) 3em;gap:10px;align-items:center;font-size:14px}
+.levels{display:flex;flex-direction:column;gap:6px}
+.levels button{display:flex;justify-content:space-between;text-align:left;border:2px solid var(--line);border-radius:12px;padding:8px 12px;gap:10px}
+.levels button[aria-pressed=true]{border-color:var(--field);background:var(--field);color:#fff}
+.meter{height:14px;background:var(--line);border-radius:7px;overflow:hidden}
+.meter i{display:block;height:100%;width:0;background:var(--acc);transition:width .08s}
+.modal{position:fixed;inset:0;background:rgba(10,14,40,.6);display:none;align-items:center;justify-content:center;padding:20px;z-index:9}
+.modal.on{display:flex}
+.modal>div{background:var(--bg);border-radius:18px;padding:20px;max-width:420px;width:100%;display:flex;flex-direction:column;gap:12px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- TODAY -->
+<section class="screen on" id="today">
+  <header>
+    <div class="row"><h1>Ear trainer</h1><button class="link" id="toProgress">Progress</button></div>
+    <p id="streakLine">Day 1. Let's build the habit.</p>
+  </header>
+  <main>
+    <div>
+      <div class="label">How long today?</div>
+      <div class="seg" id="lenSeg">
+        <button data-len="5">5 min<small>busy day</small></button>
+        <button data-len="15">15 min<small>everyday</small></button>
+        <button data-len="25">25 min<small>push further</small></button>
+      </div>
+    </div>
+    <div>
+      <div class="label">How will you answer?</div>
+      <div class="seg" id="modeSeg">
+        <button data-mode="play">Play<small>on the piano</small></button>
+        <button data-mode="sing">Sing<small>out loud</small></button>
+        <button data-mode="tap">Tap<small>listening only</small></button>
+      </div>
+    </div>
+    <div class="warn" id="micWarn" hidden></div>
+    <div>
+      <div class="label">Today's session</div>
+      <ul class="parts" id="parts"></ul>
+    </div>
+    <p class="note" id="levelLine"></p>
+    <button class="big" id="start">Start session</button>
+  </main>
+</section>
+
+<!-- EXERCISE -->
+<section class="screen" id="exercise">
+  <header>
+    <div class="top"><span>Ear drill</span><span class="timer" id="timer">5:00</span><button class="link" id="quit">End</button></div>
+  </header>
+  <main>
+    <div class="lvl"><span id="lvlName"></span><span id="tally">0 / 0</span></div>
+    <div class="prompt"><h2 id="instr">Listen…</h2><p id="sub"></p></div>
+    <div class="result" id="result"></div>
+    <div class="kb" id="kb"></div>
+    <div class="ivals" id="ivals" hidden></div>
+    <div class="listen" id="listenRow"><span class="dot" id="dot"></span><span id="listenTxt">Listening</span><span class="heard" id="heard"></span></div>
+    <div class="actions">
+      <button class="ghost" id="again">Play again</button>
+      <button class="ghost" id="reveal">Show me</button>
+    </div>
+  </main>
+</section>
+
+<!-- SUMMARY -->
+<section class="screen" id="summary">
+  <header><h1>Session done</h1><p id="sumDate"></p></header>
+  <main>
+    <div><div class="score" id="sumScore"></div><p class="note" id="sumNote"></p></div>
+    <div class="stats">
+      <div class="stat"><b id="sumStreak">1</b><span>day streak</span></div>
+      <div class="stat"><b id="sumLevel">1</b><span>ear level</span></div>
+      <div class="stat"><b id="sumTime">0</b><span>minutes</span></div>
+    </div>
+    <p id="sumNext"></p>
+    <button class="big" id="done">Done</button>
+  </main>
+</section>
+
+<!-- PROGRESS -->
+<section class="screen" id="progress">
+  <header><div class="row"><h1>Progress</h1><button class="link" id="back">Back</button></div><p id="progLine"></p></header>
+  <main>
+    <div>
+      <div class="label">Recent sessions (first-try score)</div>
+      <div class="hist" id="hist"></div>
+    </div>
+    <div>
+      <div class="label">Ear drill level (tap to change)</div>
+      <div class="levels" id="levels"></div>
+    </div>
+    <div>
+      <div class="label">Microphone sound check</div>
+      <p class="note">Play or sing a few notes. The bar shows how loud you are, and the note shows what the phone hears.</p>
+      <div style="display:flex;gap:12px;align-items:center;margin-top:10px">
+        <button class="ghost" id="checkBtn">Start sound check</button>
+        <span class="heard" id="checkNote"></span>
+      </div>
+      <div class="meter" style="margin-top:10px"><i id="checkMeter"></i></div>
+    </div>
+  </main>
+</section>
+
+<div class="modal" id="modal"><div><h3 id="mTitle"></h3><p id="mText" style="margin:0"></p><button class="big" id="mOk">OK</button></div></div>
+
+<script>
+{
+// ---------- storage ----------
+const KEY='eartrainer.v1';
+let S={len:15,mode:'play',level:0,history:[],recent:[]};
+try{const s=JSON.parse(localStorage.getItem(KEY)||'null');if(s)S=Object.assign(S,s)}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+
+// ---------- music data ----------
+const NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const nm=m=>NAMES[((m%12)+12)%12];
+const IV=[
+ {s:1,n:'Minor 2nd',h:'Jaws'},{s:2,n:'Major 2nd',h:'Happy Birthday'},{s:3,n:'Minor 3rd',h:'Greensleeves'},
+ {s:4,n:'Major 3rd',h:'Oh When the Saints'},{s:5,n:'Perfect 4th',h:'Here Comes the Bride'},{s:6,n:'Tritone',h:'The Simpsons'},
+ {s:7,n:'Perfect 5th',h:'Twinkle Twinkle'},{s:8,n:'Minor 6th',h:'The Entertainer'},{s:9,n:'Major 6th',h:'My Bonnie'},
+ {s:10,n:'Minor 7th',h:'Somewhere (West Side Story)'},{s:11,n:'Major 7th',h:'Take On Me (chorus)'},{s:12,n:'Octave',h:'Somewhere Over the Rainbow'}];
+const WHITE=[60,62,64,65,67,69,71];
+const LEVELS=[
+ {name:'Notes: C D E F G',kind:'note',pool:[60,62,64,65,67]},
+ {name:'Notes: all white keys',kind:'note',pool:WHITE},
+ {name:'Notes: all 12 notes',kind:'note',pool:[60,61,62,63,64,65,66,67,68,69,70,71]},
+ {name:'Intervals: 2nd, 3rd, 5th, octave',kind:'int',ivs:[2,4,7,12],down:false},
+ {name:'Intervals: + minor 3rd, 4th, 6th',kind:'int',ivs:[2,3,4,5,7,9,12],down:false},
+ {name:'Intervals: all, going up',kind:'int',ivs:[1,2,3,4,5,6,7,8,9,10,11,12],down:false},
+ {name:'Intervals: all, up and down',kind:'int',ivs:[1,2,3,4,5,6,7,8,9,10,11,12],down:true}];
+const EAR_MIN={5:3,15:5,25:8};
+
+// ---------- audio ----------
+let ac=null,master=null;
+function ctx(){
+  if(!ac){const C=window.AudioContext||window.webkitAudioContext;ac=new C();master=ac.createGain();master.gain.value=.9;
+    const lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=4200;master.connect(lp);lp.connect(ac.destination)}
+  if(ac.state==='suspended')ac.resume();
+  return ac;
+}
+const hz=m=>440*2**((m-69)/12);
+function tone(m,when,dur=1.3){
+  const a=ctx(),t=a.currentTime+when,f=hz(m),g=a.createGain();
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.5,t+.008);g.gain.exponentialRampToValueAtTime(.12,t+.35);g.gain.exponentialRampToValueAtTime(.0008,t+dur);
+  g.connect(master);
+  [[1,.6],[2,.22],[3,.1],[4,.05]].forEach(([h,v])=>{const o=a.createOscillator(),og=a.createGain();o.type=h===1?'triangle':'sine';o.frequency.value=f*h;og.gain.value=v;o.connect(og);og.connect(g);o.start(t);o.stop(t+dur+.05)});
+}
+let muteUntil=0;
+function playSeq(notes,gap=.75){
+  notes.forEach((m,i)=>tone(m,i*gap));
+  const ms=((notes.length-1)*gap+1.35)*1000;
+  muteUntil=performance.now()+ms;
+  return ms;
+}
+
+// ---------- microphone + pitch ----------
+let mic=null,an=null,buf=null,micErr='';
+const micPossible=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)&&window.isSecureContext;
+async function openMic(){
+  if(an)return true;
+  try{
+    ctx();
+    mic=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    const src=ac.createMediaStreamSource(mic);an=ac.createAnalyser();an.fftSize=2048;src.connect(an);buf=new Float32Array(2048);
+    return true;
+  }catch(e){micErr=e&&e.name||'error';return false}
+}
+function yin(b,sr){
+  const n=b.length/2,d=new Float32Array(n);
+  for(let t=1;t<n;t++){let s=0;for(let i=0;i<n;i++){const x=b[i]-b[i+t];s+=x*x}d[t]=s}
+  d[0]=1;let run=0;
+  for(let t=1;t<n;t++){run+=d[t];d[t]=run?d[t]*t/run:1}
+  const minT=Math.floor(sr/1500);
+  for(let t=minT;t<n-1;t++){
+    if(d[t]<.15){while(t+1<n&&d[t+1]<d[t])t++;
+      const a=d[t-1],c=d[t+1],den=2*(a-2*d[t]+c),p=den?t+(a-c)/den:t;
+      return {f:sr/p,c:1-d[t]}}
+  }
+  return null;
+}
+let gate=.01,nf=.002,cand=null,candN=0,emitted=null,lastRms=0,quiet=0,onNote=null,onLevel=null,loopOn=false;
+function loop(){
+  if(!loopOn)return;
+  if(an){
+    an.getFloatTimeDomainData(buf);
+    let r=0;for(let i=0;i<buf.length;i++)r+=buf[i]*buf[i];r=Math.sqrt(r/buf.length);
+    if(r<nf)nf=r;else nf+=(r-nf)*.002;gate=Math.max(.006,nf*4);
+    onLevel&&onLevel(r);
+    const muted=performance.now()<muteUntil;
+    if(r<gate||muted){quiet++;if(quiet>=2){emitted=null;cand=null;candN=0}}
+    else{
+      if(r>lastRms*2.2&&lastRms>0)emitted=null;   // new attack on the same key
+      quiet=0;
+      const p=yin(buf,ac.sampleRate);
+      if(p&&p.f>60&&p.f<2100){
+        const m=Math.round(69+12*Math.log2(p.f/440));
+        if(m===cand)candN++;else{cand=m;candN=1}
+        if(candN>=3&&emitted!==m){emitted=m;onNote&&onNote(m)}
+      }
+    }
+    lastRms=r;
+  }
+  setTimeout(loop,45);
+}
+function startLoop(){if(!loopOn){loopOn=true;loop()}}
+function stopLoop(){loopOn=false}
+
+// ---------- ui helpers ----------
+const $=id=>document.getElementById(id);
+function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id));window.scrollTo(0,0)}
+function modal(t,x){$('mTitle').textContent=t;$('mText').textContent=x;$('modal').classList.add('on')}
+$('mOk').onclick=()=>$('modal').classList.remove('on');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+function streak(){
+  const days=new Set(S.history.map(h=>h.day));let n=0;const d=new Date();
+  if(!days.has(today()))d.setDate(d.getDate()-1);
+  for(;;){const k=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');if(days.has(k)){n++;d.setDate(d.getDate()-1)}else break}
+  return n;
+}
+
+// ---------- today screen ----------
+function renderToday(){
+  document.querySelectorAll('#lenSeg button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.len===S.len));
+  document.querySelectorAll('#modeSeg button').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.mode===S.mode);if(b.dataset.mode!=='tap')b.disabled=!micPossible});
+  const w=$('micWarn');
+  if(!micPossible){w.hidden=false;w.textContent='This copy of the app can\'t use the microphone, so answers are by tapping. Open the full version link to answer by playing or singing.'}
+  else w.hidden=true;
+  const e=EAR_MIN[S.len];
+  const rows=[['Warm-up','coming soon',1],['Ear drill',e+' min',0],['Guided improv','coming soon',1],['Recall','coming soon',1]];
+  $('parts').innerHTML=rows.map(r=>`<li class="${r[2]?'off':''}"><b>${r[0]}</b><span>${r[1]}</span></li>`).join('');
+  $('levelLine').textContent='Ear drill level '+(S.level+1)+' of '+LEVELS.length+': '+LEVELS[S.level].name+'.';
+  const st=streak();
+  $('streakLine').textContent=st?st+' day streak. Keep it going.':'Day 1. Let\'s build the habit.';
+}
+$('lenSeg').onclick=e=>{const b=e.target.closest('button');if(b){S.len=+b.dataset.len;save();renderToday()}};
+$('modeSeg').onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled){S.mode=b.dataset.mode;save();renderToday()}};
+$('toProgress').onclick=()=>{renderProgress();show('progress')};
+$('back').onclick=()=>{stopCheck();renderToday();show('today')};
+
+// ---------- keyboard ----------
+const KB=[60,61,62,63,64,65,66,67,68,69,70,71,72];
+function buildKb(){
+  const whites=KB.filter(m=>![1,3,6,8,10].includes(m%12));
+  let h=whites.map(m=>`<button class="k w" data-m="${m}" aria-label="${nm(m)}">${nm(m)}</button>`).join('');
+  const blackLeft={61:1,63:2,66:4,68:5,70:6};
+  h+=Object.keys(blackLeft).map(m=>`<button class="k b" data-m="${m}" aria-label="${nm(+m)}" style="left:calc(${blackLeft[m]*12.5}% - 4.5%)">${nm(+m)}</button>`).join('');
+  $('kb').innerHTML=h;
+}
+buildKb();
+const keyEl=m=>$('kb').querySelector(`[data-m="${m}"]`);
+function clearKb(){$('kb').querySelectorAll('.k').forEach(k=>k.classList.remove('lit','ok','ref','dim'))}
+function lightPc(m,cls){const pc=((m%12)+12)%12;KB.filter(k=>k%12===pc).forEach(k=>{const el=keyEl(k);if(el)el.classList.add(cls)})}
+let litT=null;
+function flash(m){$('kb').querySelectorAll('.lit').forEach(k=>k.classList.remove('lit'));lightPc(m,'lit');clearTimeout(litT);litT=setTimeout(()=>$('kb').querySelectorAll('.lit').forEach(k=>k.classList.remove('lit')),700)}
+
+// ---------- drill ----------
+let D=null;
+function pick(a){return a[Math.floor(Math.random()*a.length)]}
+function newQ(){
+  const L=LEVELS[S.level];D.tries=0;D.locked=false;D.firstOk=null;
+  $('result').textContent='';$('result').className='result';$('heard').textContent='';clearKb();
+  if(L.kind==='note'){
+    let m;do{m=pick(L.pool)}while(m===D.prev&&L.pool.length>1);D.prev=m;
+    D.q={kind:'note',target:m,seq:[m]};
+    $('instr').textContent=S.mode==='tap'?'Which note was that?':S.mode==='sing'?'Sing that note':'Find that note';
+    $('sub').textContent=S.mode==='tap'?'Tap it on the keyboard.':'Somewhere around middle C. Wrong notes get a hint.';
+  }else{
+    const s=pick(L.ivs),down=L.down&&Math.random()<.5;
+    let root=down?pick([67,69,71,72,74]):pick([55,57,59,60,62,64,65]);
+    const second=down?root-s:root+s;
+    D.q={kind:'int',root,target:second,semis:s,down,seq:[root,second]};
+    const where=down?'down':'up';
+    if(S.mode==='tap'){$('instr').textContent='Name the gap';$('sub').textContent='Two notes, going '+where+'. Which interval?'}
+    else{$('instr').textContent='First note is '+nm(root);$('sub').textContent=(S.mode==='sing'?'Sing':'Play')+' the second note. It goes '+where+'.'}
+  }
+  setupAnswerUI();
+  ask();
+}
+function ask(){
+  const ms=playSeq(D.q.seq);
+  if(D.q.kind==='int'&&S.mode!=='tap'){lightPc(D.q.root,'ref')}
+  $('listenTxt').textContent='Listen…';
+  setTimeout(()=>{if(D&&!D.locked)$('listenTxt').textContent=S.mode==='tap'?'Your turn':'Listening'},ms);
+}
+function setupAnswerUI(){
+  const L=LEVELS[S.level],tapInt=S.mode==='tap'&&L.kind==='int';
+  $('ivals').hidden=!tapInt;$('kb').hidden=tapInt;
+  $('listenRow').style.visibility=S.mode==='tap'?'hidden':'visible';
+  if(tapInt)$('ivals').innerHTML=IV.filter(v=>L.ivs.includes(v.s)).map(v=>`<button data-s="${v.s}">${v.n}<small>${v.s} semitone${v.s>1?'s':''}</small></button>`).join('');
+  if(L.kind==='note'&&S.mode==='tap'){$('kb').querySelectorAll('.k').forEach(k=>{if(!L.pool.some(p=>p%12===+k.dataset.m%12))k.classList.add('dim')})}
+}
+function answer(m){ // m = midi heard or tapped
+  if(!D||D.locked)return;
+  if(D.q.kind==='int'&&S.mode!=='tap'){ // ignore the given first note
+    if(m===D.q.root)return;
+    if(D.q.semis!==12&&((m-D.q.root)%12+12)%12===0)return;
+  }
+  const pcOk=((m-D.q.target)%12+12)%12===0;
+  D.tries++;
+  if(pcOk){
+    finishQ(true);
+  }else{
+    const d=((m-D.q.target)%12+12)%12;
+    $('result').className='result bad';
+    $('result').textContent=nm(m)+' — '+(d<=6?'go lower':'go higher');
+    if(D.tries>=3)finishQ(false);
+  }
+}
+function answerIv(s,btn){
+  if(!D||D.locked)return;
+  D.tries++;
+  if(s===D.q.semis){btn.classList.add('ok');finishQ(true)}
+  else{btn.classList.add('no');$('result').className='result bad';$('result').textContent='Not that one. Listen again?';if(D.tries>=2)finishQ(false)}
+}
+function finishQ(ok){
+  D.locked=true;const first=ok&&D.tries===1;
+  D.asked++;if(first)D.first++;if(ok)D.got++;
+  S.recent.push(first?1:0);if(S.recent.length>10)S.recent.shift();
+  const q=D.q;
+  $('result').className='result '+(ok?'good':'bad');
+  if(q.kind==='note')$('result').textContent=ok?(first?'Yes! '+nm(q.target):nm(q.target)+', got it in '+D.tries):'It was '+nm(q.target);
+  else{const iv=IV.find(v=>v.s===q.semis);$('result').textContent=(ok?'Yes! ':'It was ')+iv.n+' ('+nm(q.root)+' to '+nm(q.target)+')';$('sub').textContent='Think: '+iv.h}
+  clearKb();lightPc(q.target,'ok');if(q.kind==='int')lightPc(q.root,'ref');
+  if(q.kind==='int'&&S.mode==='tap'){const b=$('ivals').querySelector(`[data-s="${q.semis}"]`);if(b)b.classList.add('ok')}
+  if(!ok)playSeq(q.seq);
+  $('tally').textContent=D.first+' / '+D.asked+' first try';
+  const moved=adapt();save();
+  setTimeout(()=>{if(!D)return;if(D.left<=0)return endDrill();newQ()},moved?2600:ok?1500:2600);
+}
+function adapt(){
+  if(S.recent.length<10)return false;
+  const sc=S.recent.reduce((a,b)=>a+b,0);
+  if(sc>=8&&S.level<LEVELS.length-1){S.level++;S.recent=[];D.maxLvl=Math.max(D.maxLvl,S.level);toast('Level up: '+LEVELS[S.level].name);return true}
+  if(sc<5&&S.level>0){S.level--;S.recent=[];toast('Easing off: '+LEVELS[S.level].name);return true}
+  return false;
+}
+function toast(t){$('lvlName').textContent=t;setTimeout(()=>{if(D)$('lvlName').textContent='Level '+(S.level+1)+': '+LEVELS[S.level].name},2600)}
+function tick(){
+  if(!D)return;
+  D.left=Math.max(0,D.end-Date.now());
+  const s=Math.ceil(D.left/1000);$('timer').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+  if(D.left>0)D.tt=setTimeout(tick,250);
+}
+async function startDrill(){
+  ctx();
+  if(S.mode!=='tap'){
+    const ok=await openMic();
+    if(!ok){S.mode='tap';save();renderToday();modal('Microphone not available','The phone didn\'t give the app the microphone ('+micErr+'). You can allow it in your browser settings. For now, this session uses tap answers.')}
+  }
+  const mins=EAR_MIN[S.len];
+  D={end:Date.now()+mins*60000,left:1,asked:0,first:0,got:0,mins,startLvl:S.level,maxLvl:S.level,prev:null,startedAt:Date.now()};
+  $('lvlName').textContent='Level '+(S.level+1)+': '+LEVELS[S.level].name;$('tally').textContent='0 / 0 first try';
+  show('exercise');tick();
+  if(S.mode!=='tap'){
+    onNote=m=>{$('heard').textContent=nm(m);flash(m);answer(m)};
+    onLevel=r=>$('dot').classList.toggle('hear',r>=gate&&performance.now()>=muteUntil);
+    startLoop();
+  }
+  setTimeout(newQ,400);
+}
+function endDrill(){
+  if(!D)return;clearTimeout(D.tt);stopLoop();onNote=null;onLevel=null;
+  const mins=Math.max(1,Math.round((Date.now()-D.startedAt)/60000));
+  if(D.asked>0)S.history.push({day:today(),t:Date.now(),asked:D.asked,first:D.first,level:S.level,mode:S.mode,mins});
+  if(S.history.length>200)S.history=S.history.slice(-200);
+  save();
+  $('sumDate').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'});
+  $('sumScore').textContent=D.asked?D.first+' / '+D.asked:'0';
+  const pct=D.asked?D.first/D.asked:0;
+  $('sumNote').textContent=D.asked?'right on the first try ('+D.got+' found in the end).':'No questions answered this time.';
+  $('sumStreak').textContent=streak();$('sumLevel').textContent=S.level+1;$('sumTime').textContent=mins;
+  const L=LEVELS[S.level];
+  $('sumNext').textContent=D.maxLvl>D.startLvl?'You moved up today. Tomorrow starts at level '+(S.level+1)+' ('+L.name+').':pct>=.7?'Close to the next level. Tomorrow: more of level '+(S.level+1)+' ('+L.name+').':'Tomorrow: more of level '+(S.level+1)+' ('+L.name+'). Use Play again as often as you like.';
+  D=null;show('summary');
+}
+$('start').onclick=startDrill;
+$('quit').onclick=endDrill;
+$('done').onclick=()=>{renderToday();show('today')};
+$('again').onclick=()=>{if(D)ask()};
+$('reveal').onclick=()=>{if(D&&!D.locked){D.tries=Math.max(D.tries,1);finishQ(false)}};
+$('kb').addEventListener('pointerdown',e=>{
+  const k=e.target.closest('.k');if(!k)return;const m=+k.dataset.m;
+  tone(m,0,.9);
+  if(D&&S.mode==='tap'&&!D.locked&&!k.classList.contains('dim')){flash(m);answer(m)}
+});
+$('ivals').onclick=e=>{const b=e.target.closest('button');if(b)answerIv(+b.dataset.s,b)};
+
+// ---------- progress ----------
+function renderProgress(){
+  const h=S.history.slice(-10).reverse();
+  $('progLine').textContent=streak()+' day streak · '+S.history.length+' sessions';
+  $('hist').innerHTML=h.length?h.map(x=>{const p=Math.round(100*x.first/Math.max(1,x.asked));const d=new Date(x.t);return `<div class="r"><span>${d.toLocaleDateString(undefined,{day:'numeric',month:'short'})}</span><div class="bar"><i style="width:${p}%"></i></div><span>${x.first}/${x.asked}</span></div>`}).join(''):'<p class="note">No sessions yet. Your scores will show here.</p>';
+  $('levels').innerHTML=LEVELS.map((l,i)=>`<button data-i="${i}" aria-pressed="${i===S.level}"><span>${i+1}. ${l.name}</span><span>${i===S.level?'current':''}</span></button>`).join('');
+}
+$('levels').onclick=e=>{const b=e.target.closest('button');if(b){S.level=+b.dataset.i;S.recent=[];save();renderProgress()}};
+let checking=false;
+async function stopCheck(){if(checking){checking=false;stopLoop();onNote=null;onLevel=null;$('checkBtn').textContent='Start sound check'}}
+$('checkBtn').onclick=async()=>{
+  if(checking)return stopCheck();
+  if(!micPossible)return modal('Microphone not available here','This copy of the app can\'t use the microphone. Open the full version link to use it.');
+  if(!(await openMic()))return modal('Microphone blocked','Allow the microphone for this page in your browser settings, then try again.');
+  checking=true;$('checkBtn').textContent='Stop';
+  onNote=m=>{$('checkNote').textContent=nm(m)+Math.floor(m/12-1)};
+  onLevel=r=>{$('checkMeter').style.width=Math.min(100,r*600)+'%'};
+  startLoop();
+};
+
+if(!micPossible&&S.mode!=='tap'){S.mode='tap'}
+renderToday();
+}
+</script>
+</body>
+</html>
