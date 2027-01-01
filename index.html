@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ear trainer</title>
-<meta name="claude:search" content="A phone ear-training app for musicians and sound engineers. It plays a note or an interval, and you answer by playing it on your piano, singing it, or tapping a keyboard on screen; the microphone checks your answer. Musician drills cover finding notes, singing and naming intervals, chord types, chord changes such as I-IV-V and ii-V-I, scales, and reading notes and chords on treble, bass, alto and tenor clefs, sight singing short phrases with a count-in, played on piano, guitar, voice, choir, electric piano or strings. Engineer drills cover naming tones by frequency, boosts and cuts, resonances, volume differences, instrument balance and panning. Rhythm drills cover time signatures, tapping a rhythm back and finding the pulse, and Shuffle mixes everything at random. All run in timed 5, 15 or 25 minute sessions with levels that move up as you improve, a score at the end and a simple progress page.">
+<meta name="claude:search" content="A phone ear-training app for musicians and sound engineers. It plays a note or an interval, and you answer by playing it on your piano, singing it, or tapping a keyboard on screen; the microphone checks your answer. Musician drills cover finding notes, singing and naming intervals, chord types, chord changes such as I-IV-V and ii-V-I, scales, and reading notes and chords on treble, bass, alto and tenor clefs, sight singing short phrases with a count-in, played on piano, guitar, voice, choir, electric piano or strings. Songs, drum kits and instruments can be voted up or down. Engineer drills cover naming tones by frequency, boosts and cuts, resonances, volume differences, instrument balance and panning. Rhythm drills cover time signatures, tapping a rhythm back and finding the pulse, and Shuffle mixes everything at random. All run in timed 5, 15 or 25 minute sessions with levels that move up as you improve, a score at the end and a simple progress page.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ear trainer">
@@ -54,6 +54,13 @@ main{flex:1;padding:20px 20px calc(env(safe-area-inset-bottom) + 24px);max-width
 .home{gap:14px}.home .label{font-family:inherit;line-height:1.5}.home .seg button{min-height:54px;font-size:18px}.home .one button{padding:7px 6px}
 .seg.one{grid-template-columns:minmax(0,1fr)}.home .note{display:flex;justify-content:center;align-items:center;gap:8px;min-height:44px}.home .ghost{margin-top:auto}
 .inl{min-height:44px;padding:0 4px;font-weight:600;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+/* sound votes */
+.vote{display:flex;justify-content:center;align-items:center;gap:6px;font-size:14px;color:var(--soft)}
+.vote button{width:44px;height:44px;display:grid;place-items:center;border-radius:12px;color:var(--soft)}
+.vote svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
+.vote button[aria-pressed=true]{background:var(--field);color:#fff}
+.votes textarea{width:100%;margin:10px 0;border:2px solid var(--line);border-radius:14px;padding:10px 12px;background:var(--card);color:var(--ink);font:14px/1.45 Inter,system-ui,sans-serif;resize:vertical}
+.two-b{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 /* exercise */
 .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .timer{font-family:Sora,sans-serif;font-size:22px;font-weight:700}
@@ -162,6 +169,10 @@ main{flex:1;padding:20px 20px calc(env(safe-area-inset-bottom) + 24px);max-width
   </header>
   <main>
     <div>
+      <button class="ghost" id="testRun" style="width:100%">Test run, 2 minutes</button>
+      <p class="note" style="margin-top:6px">A bit of everything, newest drills and sounds first. It doesn't change your scores or levels.</p>
+    </div>
+    <div>
       <div class="label">What are you training?</div>
       <div class="seg two" id="sideSeg">
         <button data-side="musician">Musician<small>notes, chords</small></button>
@@ -213,7 +224,8 @@ main{flex:1;padding:20px 20px calc(env(safe-area-inset-bottom) + 24px);max-width
   </header>
   <main>
     <div class="lvl"><span id="lvlName"></span><span id="tally">0 / 0</span></div>
-    <div class="prompt"><h2 id="instr">Listen…</h2><p id="sub"></p><p class="note" id="sndTag"></p></div>
+    <div class="prompt"><h2 id="instr">Listen…</h2><p id="sub"></p><p class="note" id="sndTag"></p>
+      <div class="vote" id="vote" hidden><span id="voteTxt"></span><button id="vUp" aria-label="Thumbs up for this sound"><svg viewBox="0 0 24 24"><path d="M7 11v9H4v-9zM7 11l4-8c1.7 0 2.5 1.1 2.2 2.6L12.6 9H19a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.8 20H7"/></svg></button><button id="vDn" aria-label="Thumbs down for this sound"><svg viewBox="0 0 24 24" style="transform:rotate(180deg)"><path d="M7 11v9H4v-9zM7 11l4-8c1.7 0 2.5 1.1 2.2 2.6L12.6 9H19a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 17.8 20H7"/></svg></button></div></div>
     <div class="staff" id="staff" hidden></div>
     <div class="beats" id="beatRow" hidden></div>
     <div class="result" id="result"></div>
@@ -255,6 +267,7 @@ main{flex:1;padding:20px 20px calc(env(safe-area-inset-bottom) + 24px);max-width
       <div class="stat"><b id="sumTime">0</b><span>minutes</span></div>
     </div>
     <p id="sumNext"></p>
+    <div class="votes" hidden></div>
     <button class="big" id="done">Done</button>
   </main>
 </section>
@@ -280,6 +293,7 @@ main{flex:1;padding:20px 20px calc(env(safe-area-inset-bottom) + 24px);max-width
       </div>
       <div class="meter" style="margin-top:10px"><i id="checkMeter"></i></div>
     </div>
+    <div class="votes" hidden></div>
     <div>
       <div class="label">Sight-singing metronome</div>
       <p class="note">The beat always shows as flashing dots. A click sound is only safe with headphones, because the microphone would hear it.</p>
@@ -307,8 +321,12 @@ if(!S.etype)S.etype='mixed';
 if(!S.snd)S.snd='mix';
 if(!S.home)S.home={style:'any',len:10};
 if(!S.miss)S.miss={}; // how often each answer has been missed lately, 0 to 1
-let SM=null; // set to 'music', 'eng' or 'any' while a session started from the home screen runs
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+// thumbs up or down on sounds, kept apart from scores: key -> {n: name, u: 1} or {n: name, d: 1}
+const VKEY='eartrainer.sounds';let VT={};try{VT=JSON.parse(localStorage.getItem(VKEY)||'null')||{}}catch(e){}
+const vSong=id=>'song:'+id,vKit=id=>'kit:'+id,vTone=id=>'tone:'+id;
+let TEST=null; // while a test run is on: a copy of S to put back afterwards
+let SM=null; // set to 'music', 'eng', 'any' or 'test' while a session started from the home screen runs
+const save=()=>{if(TEST)return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 
 // ---------- music data ----------
 const NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
@@ -603,9 +621,9 @@ function ctx(){
 }
 const hz=m=>440*2**((m-69)/12);
 // ---------- instrument sounds (all made in code, no recordings) ----------
-const SNDS=['piano','guitar','voice','choir','keys','strings'];
-const SNDN={piano:'Piano',guitar:'Guitar',voice:'Voice',choir:'Choir',keys:'Electric piano',strings:'Strings'};
-const SNDH={piano:'bright, plucky',guitar:'plucked strings',voice:'one singer',choir:'many singers',keys:'soft, bell-like',strings:'smooth, bowed'};
+const SNDS=['piano','guitar','voice','choir','keys','strings','organ','synth','marimba'];
+const SNDN={piano:'Piano',guitar:'Guitar',voice:'Voice',choir:'Choir',keys:'Electric piano',strings:'Strings',organ:'Organ',synth:'Synth',marimba:'Marimba'};
+const SNDH={piano:'bright, plucky',guitar:'plucked strings',voice:'one singer',choir:'many singers',keys:'soft, bell-like',strings:'smooth, bowed',organ:'steady, full',synth:'bright, buzzy',marimba:'short, woody'};
 let curSnd='piano';
 function env(t,vol,atk,dur,rel){const g=ac.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+atk);g.gain.setValueAtTime(vol,t+Math.max(atk,dur-rel));g.gain.linearRampToValueAtTime(0,t+dur);g.connect(master);return g}
 function osc(type,f,t,end,dest){const o=ac.createOscillator();o.type=type;o.frequency.value=f;o.connect(dest);o.start(t);o.stop(end+.05);return o}
@@ -650,6 +668,13 @@ function stringsTone(m,t,dur,vol){
   const f=hz(m),out=env(t,vol*.55,.18,dur+.15,.3),lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=Math.min(5000,f*6);lp.connect(out);
   [-6,6].forEach(d=>osc('sawtooth',f*2**(d/1200),t,t+dur+.15,lp));
 }
+function organTone(m,t,dur,vol){const f=hz(m),g=env(t,vol*.42,.012,dur+.1,.08);[[1,.6],[2,.35],[3,.22],[4,.12]].forEach(([h,v])=>{const og=ac.createGain();og.gain.value=v;og.connect(g);osc('sine',f*h,t,t+dur+.1,og)})}
+function synthTone(m,t,dur,vol){ // two detuned saws through a filter that closes
+  const f=hz(m),out=env(t,vol*.5,.006,dur+.15,.2),lp=ac.createBiquadFilter();lp.type='lowpass';lp.Q.value=3;
+  lp.frequency.setValueAtTime(Math.min(4200,f*12),t);lp.frequency.exponentialRampToValueAtTime(Math.min(1800,f*3),t+.35);lp.connect(out);
+  [-7,7].forEach(d=>osc('sawtooth',f*2**(d/1200),t,t+dur+.15,lp));
+}
+function marimbaTone(m,t,dur,vol){const f=hz(m);[[1,.95,.9],[4,.22,.16],[10,.05,.05]].forEach(([h,v,d])=>{const g=ac.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol*v,t+.004);g.gain.exponentialRampToValueAtTime(.0006,t+d);g.connect(master);osc('sine',f*h,t,t+d,g)})}
 let vowelNow='ah';
 function tone(m,when,dur=1.3,vol=.5){
   const a=ctx(),t=a.currentTime+when;
@@ -659,6 +684,9 @@ function tone(m,when,dur=1.3,vol=.5){
     case 'choir':return sungTone(m,t,dur,vol,3,vowelNow==='ee'?'oo':vowelNow,.2);
     case 'keys':return keysTone(m,t,dur,vol);
     case 'strings':return stringsTone(m,t,dur,vol);
+    case 'organ':return organTone(m,t,dur,vol);
+    case 'synth':return synthTone(m,t,dur,vol);
+    case 'marimba':return marimbaTone(m,t,dur,vol);
     default:return pianoTone(m,t,dur,vol);
   }
 }
@@ -734,7 +762,7 @@ function fits(name,v,sr,f){const k=name+v+sr+f;if(!(k in fitCache)){const x=loop
 // does this sound rise and fall enough for echoes, rooms and compression to be heard? (spread between loud and quiet moments, in dB)
 const liveCache={};
 function lively(name,v,sr){const k=name+v+sr;if(!(k in liveCache)){const x=loopOf(name,v,sr),n=Math.round(sr*.05),a=[];for(let i=0;i+n<=x.length;i+=n)a.push(rmsOf(x.subarray(i,i+n)));a.sort((m,o)=>m-o);liveCache[k]=20*Math.log10((a[Math.floor(a.length*.95)]+1e-6)/(a[Math.floor(a.length*.15)]+1e-6))}return liveCache[k]>9}
-const SRC={drums:'Drums',bass:'Bass',keys:'Keys',guitar:'Guitar',strings:'Strings',flute:'Flute',synth:'Synth',lead:'Lead',perc:'Percussion',band:'Full band',noise:'Noise'};
+const SRC={drums:'Drums',bass:'Bass',keys:'Keys',guitar:'Guitar',strings:'Strings',flute:'Flute',synth:'Synth',lead:'Lead',perc:'Percussion',bells:'Bells',choir:'Choir',pad:'Pad',marimba:'Marimba',organ:'Organ',pluck:'Plucked synth',brass:'Synth brass',band:'Full band',noise:'Noise'};
 const srcName=n=>n.split('+').map(x=>SRC[x]).join(', ').replace(/, ([^,]*)$/,' and $1');
 const gainBy=(x,g)=>x.map(s=>s*g);
 function fxBell(x,sr,f,g,q){return biquad(x,bell(sr,f,g,q))}
@@ -794,12 +822,18 @@ function fxMeter(id,g,H,sr){
   const k=Math.min(.1/rmsOf(out),.6/peakOf(out));for(let i=0;i<N;i++)out[i]*=k;return out;
 }
 //DSP-END
-let HITS=null;
-async function loadHits(){if(HITS&&HITS.real)return;
-  try{const a=await ac.decodeAudioData(await(await fetch('loops/hits.mp3')).arrayBuffer()),x=a.getChannelData(0),sr=a.sampleRate;let t0=0;while(Math.abs(x[t0])<.05)t0++;t0=Math.max(0,t0-20);
-    const o={real:1};['k','s','h','x','r','t'].forEach((n,i)=>o[n]=x.slice(Math.max(0,t0+Math.round(.6*i*sr)-(i?60:0)),t0+Math.round((.6*i+.48)*sr)));HITS=o}catch(e){}
+// each kit is one file of six single hits; two load per session and questions swap between those loaded
+const KITS={hits:'Band kit','hits-deep':'Deep machine','hits-punch':'Punchy machine','hits-big':'Big machine','hits-chip':'Game console','hits-hand':'Hand drums','hits-metal':'Metal and sparks'},KIT={};
+let HITS=null,lastKit=null;
+async function loadHits(){
+  const want=Object.keys(KITS).filter(k=>!KIT[k]&&!VT[vKit(k)]?.d).map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).slice(0,SM==='test'?4:2);
+  await Promise.all(want.map(async([,id])=>{
+  try{const a=await ac.decodeAudioData(await(await fetch('loops/'+id+'.mp3')).arrayBuffer()),x=a.getChannelData(0),sr=a.sampleRate;let t0=0;while(Math.abs(x[t0])<.05)t0++;t0=Math.max(0,t0-20);
+    const o={id};['k','s','h','x','r','t'].forEach((n,i)=>o[n]=x.slice(Math.max(0,t0+Math.round(.6*i*sr)-(i?60:0)),t0+Math.round((.6*i+.48)*sr)));KIT[id]=o}catch(e){}}));
 }
-function hits(){if(HITS)return HITS;const sr=ac.sampleRate,rnd=rng(5),mk=(d,f)=>{const x=new Float32Array(Math.round(d*sr));for(let i=0;i<x.length;i++)x[i]=f(i/sr);return x},nz=()=>rnd()*2-1,sn=(f,t)=>Math.sin(2*Math.PI*f*t);
+// a drum kit for the next question, not the one just heard
+function hits(){let ks=Object.keys(KIT).filter(k=>!VT[vKit(k)]?.d);if(ks.length>1)ks=ks.filter(k=>k!==lastKit);if(ks.length)return KIT[lastKit=pick(ks)];return hits0()}
+function hits0(){if(HITS)return HITS;const sr=ac.sampleRate,rnd=rng(5),mk=(d,f)=>{const x=new Float32Array(Math.round(d*sr));for(let i=0;i<x.length;i++)x[i]=f(i/sr);return x},nz=()=>rnd()*2-1,sn=(f,t)=>Math.sin(2*Math.PI*f*t);
   return HITS={k:mk(.35,t=>sn(52+40*Math.exp(-t*30),t)*Math.exp(-t*10)*.8),s:mk(.25,t=>(nz()*.5+sn(190,t)*.4)*Math.exp(-t*18)),h:mk(.08,t=>nz()*.5*Math.exp(-t*60)),x:mk(.1,t=>(sn(1700,t)+sn(820,t))*.4*Math.exp(-t*50)),r:mk(.3,t=>(nz()*.2+sn(5200,t)*.15)*Math.exp(-t*12)),t:mk(.3,t=>sn(110,t)*Math.exp(-t*10)*.7)}}
 // ---------- recorded songs: loops/loops.json lists them; each part is its own file ----------
 let SONGS=null,songJob=null;const used=new Set();
@@ -807,20 +841,22 @@ async function loadSongs(){
   if(songJob)return songJob;
   return songJob=(async()=>{
     try{
-      if(!SONGS){const j=await(await fetch('loops/loops.json')).json();SONGS=j.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1])}
+      if(!SONGS){const j=await(await fetch('loops/loops.json')).json();SONGS=j.map(x=>[Math.random()-(x.new?.4:0),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1])}
       // ten songs the first time, then four new ones each session in place of the oldest
+      Object.keys(LB).forEach(i=>{if(VT[vSong(i)]?.d)delete LB[i]});
       const max=Object.keys(LB).length>9?4:10-Object.keys(LB).length;let n=0;
-      for(const s of SONGS){if(LB[s.id]||used.has(s.id)&&used.size<SONGS.length)continue;if(++n>max)break;
+      const todo=SONGS.filter(s=>!VT[vSong(s.id)]?.d),all=todo.every(s=>used.has(s.id)),order=SM==='test'?[...todo].sort((a,b)=>(b.new||0)-(a.new||0)):todo;if(all)used.clear();
+      for(const s of order){if(LB[s.id]||used.has(s.id))continue;if(++n>max)break;
         const parts=await Promise.all(s.stems.map(async k=>{const a=await ac.decodeAudioData(await(await fetch('loops/'+s.id+'-'+k+'.mp3')).arrayBuffer());
           // each file holds the loop plus a little of its own repeat at both ends, so any loop-length slice joins up
           const o=Math.round(a.sampleRate*.1);return a.getChannelData(0).slice(o,o+Math.round(s.T*a.sampleRate))}));
-        const o={};s.stems.forEach((k,i)=>o[k]=parts[i]);LB[s.id]=o;if(used.size>=SONGS.length)used.clear();used.add(s.id);const ks=Object.keys(LB);if(ks.length>10)delete LB[ks[0]]}
+        const o={};s.stems.forEach((k,i)=>o[k]=parts[i]);LB[s.id]=o;used.add(s.id);const ks=Object.keys(LB);if(ks.length>10)delete LB[ks[0]]}
     }catch(e){} // offline or blocked: the built-in sounds are used
     songJob=null;
   })();
 }
 let lastSongs=[];
-function nextSong(){const ids=Object.keys(LB);if(!ids.length)return Math.random()<.5?0:1;
+function nextSong(){let ids=Object.keys(LB).filter(i=>!VT[vSong(i)]?.d);if(TEST){const a=ids.filter(i=>!lastSongs.includes(i)),n=a.filter(i=>SONGS.find(x=>x.id===i).new);ids=n.length?n:a.length?a:ids}if(!ids.length)return Math.random()<.5?0:1;
   const fresh=ids.filter(i=>!lastSongs.slice(-Math.min(6,ids.length-1)).includes(i)),v=pick(ids.length>1?fresh:ids);lastSongs.push(v);return v}
 const songName=v=>SONGS&&typeof v==='string'?SONGS.find(x=>x.id===v).name:''
 const asCh=x=>Array.isArray(x)?x:[x,x];
@@ -907,9 +943,9 @@ function streak(){
   while(days.has(dkey(d))){n++;d.setDate(d.getDate()-1)}
   return n;
 }
-const side=()=>SM?{music:'musician',eng:'engineer',any:'both'}[SM]:S.side;
+const side=()=>SM?{music:'musician',eng:'engineer',any:'both',test:'both'}[SM]:S.side;
 const micMode=()=>S.mode!=='tap'&&side()!=='both';
-const sesLen=()=>SM?S.home.len:S.side==='both'?(S.slen||5):S.len;
+const sesLen=()=>TEST?2:SM?S.home.len:S.side==='both'?(S.slen||5):S.len;
 const needsSt=k=>k==='pan'||!!TRACKS[k].st; // needs headphones
 const special=k=>TRACKS[k].eng||TRACKS[k].rhy;
 // which tracks a session uses
@@ -930,9 +966,12 @@ function activeTracks(){
 }
 // back to the screen the session was started from
 let from='today';
-function goBack(){SM=null;save();if(from==='custom')renderToday();else renderHome();show(from)}
+function goBack(){endTest();SM=null;save();if(from==='custom')renderToday();else renderHome();show(from)}
 const lvlOf=k=>TRACKS[k].levels[S.lv[k]];
 
+// a test run works on a copy: everything about scores, levels and history goes back afterwards
+function endTest(){if(!TEST)return;const c=JSON.parse(TEST);TEST=null;Object.keys(S).forEach(k=>delete S[k]);Object.assign(S,c)}
+$('testRun').onclick=()=>{from='custom';SM='test';startDrill()};
 // ---------- today screen ----------
 function renderToday(){
   $('lenSeg').innerHTML=(S.side==='both'?[[5,'quick run'],[10,'full run']]:[[5,'busy day'],[15,'everyday'],[25,'push further']]).map(([m,t])=>`<button data-len="${m}" aria-pressed="${m===sesLen()}">${m} min<small>${t}</small></button>`).join('');$('lenSeg').className='seg'+(S.side==='both'?' two':'');
@@ -982,7 +1021,7 @@ const hardKeys=()=>S.side==='rhythm'?(S.rtype==='mixed'?Object.keys(RHY):[S.rtyp
 $('hardSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;const fr=[0,.36,.66,.92][+b.dataset.h];
   hardKeys().forEach(k=>{S.lv[k]=Math.round(fr*(TRACKS[k].levels.length-1));S.rc[k]=[]});save();renderToday()};
 $('sideSeg').onclick=e=>{const b=e.target.closest('button');if(b){S.side=b.dataset.side;save();renderToday()}};
-$('toProgress').onclick=()=>{renderProgress();show('progress')};
+$('toProgress').onclick=()=>{renderProgress();renderVotes();show('progress')};
 $('back').onclick=()=>{stopCheck();from='today';goBack()};
 
 // ---------- keyboard ----------
@@ -1173,13 +1212,14 @@ function makeEngQ(k){
   }
   if(k!=='tone'){const nmv=q.src==='noise'?'':songName(v);q.sub=(nmv?nmv+', ':'')+(nmv?srcName(q.src).toLowerCase():srcName(q.src))+'. '+(q.sub||'Flip between Before and After.')}
   q.b=q.render(q.answer);
+  if(k!=='tone'&&songName(v))q.vote={key:vSong(v),n:songName(v),part:srcName(q.src).toLowerCase()};
   return q;
 }
 function makeRhyQ(k){
   const L=lvlOf(k),sr=ctx().sampleRate,q={k,kind:'ab',sr,la:null,lb:'Listen',choices:[]},ans=(ok,t)=>(ok?'Yes! ':'It was ')+t;
   if(k==='meter'){
     let m;do{m=pick(L.m)}while(m===D.prevE&&L.m.length>2);D.prevE=m;
-    const g={e:(L.m.length>2&&L.m[0].includes('+')||L.m[0]==='5/4'?.2:.22)+Math.random()*.06,style:pick(['drums','drums','piano','both']),root:45+Math.floor(Math.random()*8),mv:pick([5,-2,-4,3]),min:Math.random()<.5,ride:Math.random()<.4},H=hits();
+    const g={e:(L.m.length>2&&L.m[0].includes('+')||L.m[0]==='5/4'?.2:.22)+Math.random()*.06,style:pick(['drums','drums','piano','both']),root:45+Math.floor(Math.random()*8),mv:pick([5,-2,-4,3]),min:Math.random()<.5,ride:Math.random()<.4},H=hits();if(g.style!=='piano'&&H.id)q.vote={key:vKit(H.id),n:KITS[H.id],part:'drum kit'};
     q.render=id=>fxMeter(id,g,H,sr);q.a=q.b=q.render(m);q.answer=m;
     q.choices=L.m.map(x=>({id:x,l:x,s:METERS[x].s}));q.instr=L.m[0].includes('+')?'How is it grouped?':'What time signature?';q.sub='Find the strong beat, then count to the next one.';
     q.reveal=ok=>ans(ok,m+', '+METERS[m].s);
@@ -1189,6 +1229,7 @@ function makeRhyQ(k){
     const n=L.n0+Math.floor(Math.random()*(L.n1-L.n0+1)),easy=()=>S.lv.tapb===0?all.filter(i=>i%4===0||Math.random()<.5):all;let p; // draw again each time: some draws have only even beats
     do{p=[0,...easy().map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).slice(0,n-1).map(x=>x[1])].sort((a,b)=>a-b)}while(new Set(p.slice(1).map((x,i)=>x-p[i])).size<2||p.length<4);
     const H=hits(),snd=pick(['x','s','t','k']),x=new Float32Array(Math.round((p[p.length-1]*st+.3)*sr)),put=(h,t,v)=>{const o=Math.round(t*sr);for(let i=0;i<h.length&&o+i<x.length;i++)x[o+i]+=h[i]*v};
+    if(H.id)q.vote={key:vKit(H.id),n:KITS[H.id],part:'drum kit'};
     for(let i=0;i<L.bars*4;i++)if(i*4<=p[p.length-1])put(H.h,i*beat,.12);p.forEach(i=>put(H[snd],i*st,.55));
     q.a=q.b=x;q.once=true;q.pad=true;q.pat=p.map(i=>i*st);q.len=L.bars*4*beat;q.tol=Math.max(.09,L.step*st*.5);q.need=p.length;q.answer='';
     q.instr='Tap it back';q.sub='Listen first, then tap the same rhythm. Any speed close to it is fine.';q.reveal=ok=>ok?'Yes! You got it':'Not quite';
@@ -1198,7 +1239,8 @@ function makeRhyQ(k){
   if(k==='keep'){ // music, silence, then one bar of music again, all in one sound so the return is exactly in time
     const clicks=L.src==='clicks',v=clicks?null:nextSong(),T=clicks?0:typeof v==='string'?SONGS.find(x=>x.id===v).T:240/(v?112:94),beat=clicks?60/(76+Math.random()*50):typeof v==='string'?T/8:T/4;
     const bar=Math.round(beat*4*sr),out=new Float32Array((L.hear+L.gap+1)*bar),on=i=>i<L.hear*bar||i>=(L.hear+L.gap)*bar;
-    if(clicks){const h=hits().x;for(let b=0;b<(L.hear+L.gap+1)*4;b++){const o=Math.round(b*beat*sr);if(on(o+9))for(let i=0;i<h.length&&o+i<out.length;i++)out[o+i]+=h[i]*(b%4?.5:.8)}}
+    if(!clicks&&songName(v))q.vote={key:vSong(v),n:songName(v),part:L.src==='nodrums'?'no drums':srcName(L.src).toLowerCase()};
+    if(clicks){const H=hits(),h=H.x;if(H.id)q.vote={key:vKit(H.id),n:KITS[H.id],part:'click'};for(let b=0;b<(L.hear+L.gap+1)*4;b++){const o=Math.round(b*beat*sr);if(on(o+9))for(let i=0;i<h.length&&o+i<out.length;i++)out[o+i]+=h[i]*(b%4?.5:.8)}}
     else{const x=song(v,L.src),f=Math.round(.012*sr),a=L.hear*bar,z=(L.hear+L.gap)*bar;for(let i=0;i<out.length;i++)if(on(i))out[i]=x[i%x.length]*(i<a?Math.min(1,(a-i)/f):Math.min(1,(i-z)/60,(out.length-i)/f))}
     q.a=q.b=out;q.once=q.pad=q.keep=true;q.beat=beat;q.from=L.hear*4*beat;q.to=(L.hear+L.gap)*4*beat;q.sp=L.sp;q.tol=L.tol;q.need=0;q.answer='';
     q.instr='Keep the tempo';q.sub=(v!=null&&songName(v)?songName(v)+'. ':'')+'Tap along and keep going through the silence.';q.reveal=ok=>ok?'Steady!':'Not quite';
@@ -1206,11 +1248,27 @@ function makeRhyQ(k){
   if(k==='pulse'){
     const v=nextSong(),T=typeof v==='string'?SONGS.find(x=>x.id===v).T:240/(v?112:94),x=song(v,L.src);
     q.a=q.b=x;q.pad=true;q.beat=typeof v==='string'?T/8:T/4;q.tol=L.tol;q.cut=L.cut;q.need=L.cut?13:9;q.answer='';
+    if(songName(v))q.vote={key:vSong(v),n:songName(v),part:L.src==='nodrums'?'no drums':srcName(L.src).toLowerCase()};
     q.instr='Find the pulse';q.sub=(songName(v)?songName(v)+'. ':'')+(L.cut?'Tap the beat, and keep going when the music stops.':'Tap along with the beat.');
     q.reveal=ok=>ok?'Steady!':'Not quite';
   }
   return q;
 }
+// ---------- thumbs up or down on the sound ----------
+const liked=a=>{const b=a.filter(x=>!VT[vTone(x)]?.d);return b.length?b:a};
+function drawVote(){const q=D&&D.q,v=q&&q.vote,b=$('vote');b.hidden=!v;if(!v)return;const x=VT[v.key]||{};
+  $('voteTxt').textContent=x.u?'More like this':x.d?'You won\'t get this again':'Like this sound?';$('vUp').setAttribute('aria-pressed',!!x.u);$('vDn').setAttribute('aria-pressed',!!x.d)}
+function setVote(w){const q=D&&D.q,v=q&&q.vote;if(!v)return;const x=VT[v.key];if(x&&x[w])delete VT[v.key];else VT[v.key]={n:v.n,p:v.part,[w]:1,t:Date.now()};
+  try{localStorage.setItem(VKEY,JSON.stringify(VT))}catch(e){}drawVote()}
+$('vUp').onclick=()=>setVote('u');$('vDn').onclick=()=>setVote('d');
+const KINDN={song:'song',kit:'drum kit',tone:'instrument'};
+function voteText(){const row=w=>Object.entries(VT).filter(([,x])=>x[w]).sort((a,b)=>a[1].t-b[1].t).map(([k,x])=>{const[g,id]=k.split(':');return x.n+' ('+(g==='song'?id+', heard: '+x.p:KINDN[g])+')'}),u=row('u'),d=row('d');
+  return 'My sound votes, '+today()+'\nMore like: '+(u.join('; ')||'none')+'\nAvoid: '+(d.join('; ')||'none')}
+function renderVotes(){const n=Object.keys(VT).length;document.querySelectorAll('.votes').forEach(el=>{el.hidden=!n;if(!n)return;
+  const u=Object.values(VT).filter(x=>x.u).length;el.innerHTML=`<div class="label">Your sound votes</div><p class="note">${u} up, ${n-u} down. Copy them and paste them into the project chat.</p><textarea readonly rows="4" aria-label="Your sound votes"></textarea><div class="two-b"><button class="ghost" data-v="copy">Copy my votes</button><button class="ghost" data-v="clear">Clear votes</button></div>`;
+  const t=el.querySelector('textarea');t.value=voteText();
+  el.querySelector('[data-v=copy]').onclick=async e=>{const b=e.target;let ok=false;try{await navigator.clipboard.writeText(t.value);ok=true}catch(x){t.focus();t.select();try{ok=document.execCommand('copy')}catch(y){}}b.textContent=ok?'Copied':'Select the text above to copy'};
+  el.querySelector('[data-v=clear]').onclick=e=>{const b=e.target;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to clear';return}VT={};try{localStorage.removeItem(VKEY)}catch(x){}renderVotes()}})}
 // ---------- tapping ----------
 // line the taps up with the rhythm, allowing for a slightly different speed and start
 function judgeTaps(t,p,tol){if(t.length!==p.length)return{ok:false};
@@ -1293,8 +1351,12 @@ function newQ(){
   const tr=activeTracks();
   let pool=tr;
   if(D.phase==='both'){const gs=['m','eng','rhy'],g=pick(gs);pool=tr.filter(k=>g==='m'?!special(k):TRACKS[k][g])} // music, sound or rhythm, then a drill
+  if(TEST){ // new drill, older drill, new drill... and nothing twice until all have been heard
+    const un=tr.filter(k=>!D.seen.has(k));if(!un.length)D.seen.clear();const left=un.length?un:tr,nw=left.filter(k=>TRACKS[k].new),old=left.filter(k=>!TRACKS[k].new);
+    const g=D.seen.size%2?old:nw,want=D.seen.size%4===1?'rhy':'m',o=g===old?old.filter(k=>want==='rhy'?TRACKS[k].rhy:!special(k)):g;pool=o.length?o:g.length?g:left}
   if(SM==='music'){const ry=Math.random()<.25;pool=tr.filter(k=>!TRACKS[k].rhy===!ry)}
-  let k;if(SM){const o=pool.filter(k=>k!==D.lastK);k=weakTrack(o.length?o:pool)}
+  let k;if(TEST){k=pick(pool);D.seen.add(k);S.lv[k]=Math.floor(Math.random()*Math.ceil(TRACKS[k].levels.length*.7))}
+  else if(SM){const o=pool.filter(k=>k!==D.lastK);k=weakTrack(o.length?o:pool)}
   else{k=pick(pool);for(let i=0;i<3&&tr.length>2&&k===D.lastK;i++)k=pick(pool)}D.lastK=k;
   D.q=TRACKS[k].eng?makeEngQ(k):TRACKS[k].rhy?makeRhyQ(k):makeQ(k);D.taps=[];clearTimeout(D.padT);clearTimeout(D.auto);D.tries=0;D.locked=false;D.aud=false;
   const q=D.q;
@@ -1316,9 +1378,10 @@ function newQ(){
 }
 function ask(){
   const q=D.q;let ms;
+  drawVote();
   if(q.kind==='ab'){$('sndTag').textContent='';$('staff').hidden=true;$('beatRow').hidden=true;return askAb()}
-  if(!q.snd){q.snd=S.snd==='mix'||SM||S.side==='both'?pick(SNDS.filter(x=>x!==D.lastSnd)):S.snd;q.vow=pick(Object.keys(VOWELS))}
-  D.lastSnd=curSnd=q.snd;vowelNow=q.vow;
+  if(!q.snd){q.snd=S.snd==='mix'||SM||S.side==='both'?pick(liked(SNDS.filter(x=>x!==D.lastSnd))):S.snd;q.vow=pick(Object.keys(VOWELS))}
+  D.lastSnd=curSnd=q.snd;vowelNow=q.vow;if(!q.look||q.shown){q.vote={key:vTone(q.snd),n:SNDN[q.snd],part:'notes'};drawVote()}
   $('staff').hidden=!q.look;$('beatRow').hidden=!q.sing;
   if(q.sing&&!D.locked)return singAsk(q);
   if(q.look&&!q.sing&&(!q.shown||!$('staff').querySelector('svg'))){const first=!q.shown;q.shown=1;drawStaff(q.look);if(first){$('sndTag').textContent='';$('listenTxt').textContent='';return}}
@@ -1421,18 +1484,19 @@ function tick(){
   if(D.left>0)D.tt=setTimeout(tick,250);
 }
 function newD(phase,hp){
-  D={phase,hp,end:Date.now()+sesLen()*60000,left:1,asked:0,first:0,got:0,used:{},ups:[],prev:null,lastK:null,startedAt:Date.now()};
+  D={phase,hp,end:Date.now()+sesLen()*60000,left:1,asked:0,first:0,got:0,used:{},ups:[],prev:null,lastK:null,startedAt:Date.now(),seen:new Set()};
   $('tally').textContent='0 / 0 first try';
 }
 async function startDrill(){
   ctx();
   if(SM){ // started from the home screen
-    const phase=side(),b=$('hStart');if(b.disabled)return;
+    const test=SM==='test',phase=side(),b=$(test?'testRun':'hStart'),label=b.textContent;if(b.disabled)return;
     const go=async hp=>{
+      if(test)TEST=JSON.stringify(S);
       b.disabled=true;b.textContent='Getting sounds ready…';
       loadSongs();const t0=Date.now();await Promise.race([loadHits(),new Promise(r=>setTimeout(r,2500))]);
       while(SM!=='music'&&Object.keys(LB).length<2&&Date.now()-t0<3000)await new Promise(r=>setTimeout(r,60));
-      b.disabled=false;b.textContent='Start';
+      b.disabled=false;b.textContent=label;
       newD(phase,hp);show('exercise');tick();if(micMode()&&SM==='music')listenOn();newQ()};
     if(SM==='music'){
       if(micMode()){if(!await openMic())micFailed()}else{closeMic();audioKind('playback')}
@@ -1466,17 +1530,17 @@ function listenOn(){
 function endDrill(){
   if(!D)return;clearTimeout(D.tt);clearTimeout(D.abT);clearTimeout(D.sw);clearTimeout(D.auto);clearTimeout(D.padT);stopLoopSound();stopLoop();hushNotes();document.querySelector('#exercise main').classList.remove('swap');onNote=null;onLevel=null;
   const mins=Math.max(1,Math.round((Date.now()-D.startedAt)/60000));
-  if(D.asked>0)S.history.push({day:today(),t:Date.now(),asked:D.asked,first:D.first,mode:S.mode,type:SM?'auto':S.side==='engineer'?S.etype:S.side==='rhythm'?S.rtype:S.side==='both'?'mixed':S.type,side:SM||S.side,mins});
+  const test=!!TEST,ups=test?[]:D.ups;if(D.asked>0&&!test)S.history.push({day:today(),t:Date.now(),asked:D.asked,first:D.first,mode:S.mode,type:SM?'auto':S.side==='engineer'?S.etype:S.side==='rhythm'?S.rtype:S.side==='both'?'mixed':S.type,side:SM||S.side,mins});
   if(S.history.length>200)S.history=S.history.slice(-200);
   save();
   $('sumDate').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'});
   $('sumScore').textContent=D.asked?D.first+' / '+D.asked:'0';
   $('sumNote').textContent=D.asked?'right on the first try ('+D.got+' found in the end).':'No questions answered this time.';
   $('sumStreak').textContent=streak();$('sumTime').textContent=mins;
-  $('sumLevel').textContent=D.ups.length;
-  const used=Object.keys(D.used);
-  $('sumNext').textContent=D.ups.length?'You moved up in '+[...new Set(D.ups)].map(k=>TRACKS[k].short.toLowerCase()).join(' and ')+' today.':used.length>4?'You covered '+used.length+' different drills. Your level in each one is on the Progress page.':used.length?'Next time: '+used.map(k=>TRACKS[k].short.toLowerCase()+' level '+(S.lv[k]+1)).join(', ')+'. Use Play again as often as you like.':'';
-  D=null;show('summary');
+  $('sumLevel').textContent=ups.length;
+  const used=Object.keys(D.used);document.querySelector('#summary h1').textContent=test?'Test run done':'Session done';document.querySelector('#summary .stats').hidden=test;
+  $('sumNext').textContent=test?'You tried '+used.length+' different drills. Your scores and levels are as they were.':D.ups.length?'You moved up in '+[...new Set(D.ups)].map(k=>TRACKS[k].short.toLowerCase()).join(' and ')+' today.':used.length>4?'You covered '+used.length+' different drills. Your level in each one is on the Progress page.':used.length?'Next time: '+used.map(k=>TRACKS[k].short.toLowerCase()+' level '+(S.lv[k]+1)).join(', ')+'. Use Play again as often as you like.':'';
+  D=null;endTest();renderVotes();show('summary');
 }
 $('start').onclick=()=>{SM=null;from='custom';startDrill()};
 $('quit').onclick=endDrill;
