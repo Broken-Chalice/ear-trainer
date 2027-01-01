@@ -656,7 +656,7 @@ function renderToday(){
   if(!micPossible&&S.side==='musician'){w.hidden=false;w.textContent='This copy of the app can\'t use the microphone, so answers are by tapping. Open broken-chalice.github.io/ear-trainer to answer by playing or singing.'}
   else w.hidden=true;
   const rows=en?[['Headphone check','10 sec',0],['Engineer drill',S.len+' min',0],['Compression, width, reverb','coming soon',1]]:
-    rh?[['Rhythm drill',S.len+' min',0],['Accents, groupings, polyrhythm','coming soon',1]]:
+    rh?[['Rhythm drill',S.len+' min',0],['Accents, two rhythms at once','coming soon',1]]:
     bo?[['Headphone check','10 sec',0],['Music, sound and rhythm, shuffled',sesLen()+' min',0]]:
     [['Warm-up','coming soon',1],['Ear drill',S.len+' min',0],['Guided improv','coming soon',1],['Recall','coming soon',1]];
   $('parts').innerHTML=rows.map(r=>`<li class="${r[2]?'off':''}"><b>${r[0]}</b><span>${r[1]}</span></li>`).join('');
@@ -843,7 +843,7 @@ function judgePulse(t,beat,tol){const iv=t.slice(1).map((x,i)=>x-t[i]),m=iv.redu
   const mult=[.5,1,2].sort((a,b)=>Math.abs(Math.log(m/beat/a))-Math.abs(Math.log(m/beat/b)))[0],off=m/beat/mult-1;
   return{ok:Math.abs(off)<.06&&sd/m<tol,off,sd:sd/m,mult,bpm:60/m}}
 function padReset(){if(!D||!D.q)return;D.taps=[];clearTimeout(D.padT);padLabel()}
-function padLabel(){const q=D.q,b=$('pad');if(!q.pad)return;const busy=q.once&&!!PL;b.disabled=busy||D.locked;b.textContent=D.locked?'':busy?'Listen':D.taps.length?D.taps.length+(q.once?'':' of '+q.need):'Tap here'}
+function padLabel(){const q=D.q,b=$('pad');if(!q.pad)return;const busy=q.once&&!!PL;b.disabled=busy||D.locked;b.hidden=D.locked;b.textContent=D.locked?'':busy?'Listen':D.taps.length?D.taps.length+(q.once?'':' of '+q.need):'Tap here'}
 function lane(ts,len,who,lab){return`<p>${lab}</p><div class="lane ${who}">${ts.map(t=>`<i style="left:${Math.max(0,Math.min(100,100*t/len))}%"></i>`).join('')}</div>`}
 function tapAt(t){ // t in seconds
   const q=D&&D.q;if(!q||!q.pad||D.locked||(q.once&&PL))return;
@@ -1041,7 +1041,7 @@ function endDrill(){
   $('sumStreak').textContent=streak();$('sumTime').textContent=mins;
   $('sumLevel').textContent=D.ups.length;
   const used=Object.keys(D.used);
-  $('sumNext').textContent=D.ups.length?'You moved up in '+[...new Set(D.ups)].map(k=>TRACKS[k].short.toLowerCase()).join(' and ')+' today.':used.length?'Next time: '+used.map(k=>TRACKS[k].short.toLowerCase()+' level '+(S.lv[k]+1)).join(', ')+'. Use Play again as often as you like.':'';
+  $('sumNext').textContent=D.ups.length?'You moved up in '+[...new Set(D.ups)].map(k=>TRACKS[k].short.toLowerCase()).join(' and ')+' today.':used.length>4?'You covered '+used.length+' different drills. Your level in each one is on the Progress page.':used.length?'Next time: '+used.map(k=>TRACKS[k].short.toLowerCase()+' level '+(S.lv[k]+1)).join(', ')+'. Use Play again as often as you like.':'';
   D=null;show('summary');
 }
 $('start').onclick=startDrill;
