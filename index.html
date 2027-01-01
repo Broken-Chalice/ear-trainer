@@ -51,6 +51,9 @@ main{flex:1;padding:20px 20px calc(env(safe-area-inset-bottom) + 24px);max-width
 .stat{background:var(--card);border-radius:14px;padding:12px}
 .stat b{display:block;font-family:Sora,sans-serif;font-size:28px}
 .stat span{font-size:13px;color:var(--soft)}
+.home{gap:20px}.home .label{font-family:inherit;line-height:1.5}.home .seg button{min-height:54px;font-size:18px}
+.seg.one{grid-template-columns:minmax(0,1fr)}.home .note{text-align:center}.home .ghost{margin-top:auto}
+.inl{min-height:44px;padding:0 4px;font-weight:600;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
 /* exercise */
 .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .timer{font-family:Sora,sans-serif;font-size:22px;font-weight:700}
@@ -129,6 +132,32 @@ main{flex:1;padding:20px 20px calc(env(safe-area-inset-bottom) + 24px);max-width
   <header>
     <div class="row"><h1>Ear trainer</h1><button class="link" id="toProgress">Progress</button></div>
     <p id="streakLine">Day 1. Let's build the habit.</p>
+  </header>
+  <main class="home">
+    <div>
+      <h2 class="label">How long?</h2>
+      <div class="seg" id="hLen"><button data-v="5">5 min</button><button data-v="10">10 min</button><button data-v="15">15 min</button></div>
+    </div>
+    <div>
+      <h2 class="label">What style?</h2>
+      <div class="seg one" id="hStyle">
+        <button data-v="music">Music<small>notes, chords, reading, rhythm</small></button>
+        <button data-v="eng">Engineering<small>frequencies, levels, panning</small></button>
+        <button data-v="any">Anything<small>surprise me</small></button>
+      </div>
+    </div>
+    <div class="stack">
+      <button class="big" id="hStart">Start</button>
+      <p class="note" id="hNote"><span id="hTxt"></span> <button class="inl" id="hAlt"></button></p>
+    </div>
+    <button class="ghost" id="toCustom">Choose my own drill</button>
+  </main>
+</section>
+
+<!-- CHOOSE A DRILL -->
+<section class="screen" id="custom">
+  <header>
+    <div class="row"><h1>Choose a drill</h1><button class="link" id="customBack">Back</button></div>
   </header>
   <main>
     <div>
@@ -269,6 +298,9 @@ if(!S.type)S.type='mixed';
 if(!S.side)S.side='musician';
 if(!S.etype)S.etype='mixed';
 if(!S.snd)S.snd='mix';
+if(!S.home)S.home={style:'any',len:10};
+if(!S.miss)S.miss={}; // how often each answer has been missed lately, 0 to 1
+let SM=null; // set to 'music', 'eng' or 'any' while a session started from the home screen runs
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 
 // ---------- music data ----------
@@ -720,24 +752,29 @@ function streak(){
   while(days.has(dkey(d))){n++;d.setDate(d.getDate()-1)}
   return n;
 }
-const micMode=()=>S.mode!=='tap'&&S.side!=='both';
-const sesLen=()=>S.side==='both'?(S.slen||5):S.len;
+const side=()=>SM?{music:'musician',eng:'engineer',any:'both'}[SM]:S.side;
+const micMode=()=>S.mode!=='tap'&&side()!=='both';
+const sesLen=()=>SM?S.home.len:S.side==='both'?(S.slen||5):S.len;
 const special=k=>TRACKS[k].eng||TRACKS[k].rhy;
 // which tracks a session uses
 function activeTracks(){
-  const side=D?D.phase:S.side;
-  if(side==='engineer'){
-    if(S.side==='engineer'&&S.etype!=='mixed')return [S.etype];
+  const sd=D?D.phase:side();
+  if(SM==='music')return Object.keys(TRACKS).filter(k=>!TRACKS[k].eng&&(micMode()||!TRACKS[k].mic));
+  if(sd==='engineer'){
+    if(!SM&&S.etype!=='mixed')return [S.etype];
     return Object.keys(ENG).filter(k=>k!=='pan'||!D||D.hp.stereo);
   }
-  if(side==='rhythm')return S.rtype&&S.rtype!=='mixed'?[S.rtype]:Object.keys(RHY);
-  if(side==='both')return Object.keys(TRACKS).filter(k=>!TRACKS[k].mic&&(k!=='pan'||!D||D.hp.stereo));
+  if(sd==='rhythm')return S.rtype&&S.rtype!=='mixed'?[S.rtype]:Object.keys(RHY);
+  if(sd==='both')return Object.keys(TRACKS).filter(k=>!TRACKS[k].mic&&(k!=='pan'||!D||D.hp.stereo));
   if(S.type!=='mixed'){
     if(S.type==='ints'&&!micMode())return ['nameint'];
     return [S.type];
   }
   return Object.keys(TRACKS).filter(k=>!special(k)&&(micMode()||!TRACKS[k].mic));
 }
+// back to the screen the session was started from
+let from='today';
+function goBack(){SM=null;save();if(from==='custom')renderToday();else renderHome();show(from)}
 const lvlOf=k=>TRACKS[k].levels[S.lv[k]];
 
 // ---------- today screen ----------
@@ -760,9 +797,28 @@ function renderToday(){
   $('parts').innerHTML=rows.map(r=>`<li class="${r[2]?'off':''}"><b>${r[0]}</b><span>${r[1]}</span></li>`).join('');
   const tr=activeTracks();
   $('levelLine').textContent=bo?'You never know what comes next. Every answer is a tap, each drill uses your own level, and a right answer moves straight on.':((S[tkey]==='mixed')?'Mixed: '+tr.map(k=>TRACKS[k].short.toLowerCase()+' (level '+(S.lv[k]+1)+')').join(', ')+'.':TRACKS[tr[0]].name+', level '+(S.lv[tr[0]]+1)+' of '+TRACKS[tr[0]].levels.length+': '+lvlOf(tr[0]).n+'.')+(en?' Headphones make a big difference here.':rh?'':' Until the other parts are ready, the ear drill fills the whole session.');
-  const st=streak();
-  $('streakLine').textContent=st?st+' day streak. Keep it going.':'Day 1. Let\'s build the habit.';
 }
+// ---------- home screen ----------
+const hpToday=()=>S.hp&&S.hp.day===today()?S.hp:null;
+function renderHome(){
+  const h=S.home,st=streak();
+  $('streakLine').textContent=st?st+' day streak. Keep it going.':'Day 1. Let\'s build the habit.';
+  $('hLen').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v===h.len));
+  $('hStyle').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===h.style));
+  const mu=h.style==='music',hp=hpToday(),tap=S.mode==='tap',a=$('hAlt');
+  $('hTxt').textContent=mu?(tap?'You tap your answers.':'You '+S.mode+' some answers and tap the rest.'):hp?(hp.stereo?'Headphones checked today.':'Playing without headphones today.'):'Headphones are best for this.';
+  a.hidden=mu?!micPossible:!hp;a.textContent=mu?(tap?'Use the microphone':'Just tap'):'Check again';
+}
+$('hLen').onclick=e=>{const b=e.target.closest('button');if(b){S.home.len=+b.dataset.v;save();renderHome()}};
+$('hStyle').onclick=e=>{const b=e.target.closest('button');if(b){S.home.style=b.dataset.v;save();renderHome()}};
+$('hAlt').onclick=()=>{
+  if(S.home.style!=='music'){from='today';return openCheck(h=>{S.hp={day:today(),stereo:h.stereo,bass:h.bass};goBack()})}
+  if(S.mode==='tap')S.mode=S.micAs||'sing';
+  else{S.micAs=S.mode;S.mode='tap';if(S.type==='ints')S.type='nameint'}
+  save();renderHome()};
+$('hStart').onclick=()=>{from='today';SM=S.home.style;startDrill()};
+$('toCustom').onclick=()=>{from='custom';goBack()};
+$('customBack').onclick=()=>{from='today';goBack()};
 $('lenSeg').onclick=e=>{const b=e.target.closest('button');if(b){if(S.side==='both')S.slen=+b.dataset.len;else S.len=+b.dataset.len;save();renderToday()}};
 $('modeSeg').onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled){S.mode=b.dataset.mode;if(S.mode==='tap'&&S.type==='ints')S.type='nameint';save();renderToday()}};
 $('typeSeg').onclick=e=>{const b=e.target.closest('button');if(b&&!b.disabled){S[S.side==='engineer'?'etype':S.side==='rhythm'?'rtype':'type']=b.dataset.type;save();renderToday()}};
@@ -771,7 +827,7 @@ $('hardSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;const f
   hardKeys().forEach(k=>{S.lv[k]=Math.round(fr*(TRACKS[k].levels.length-1));S.rc[k]=[]});save();renderToday()};
 $('sideSeg').onclick=e=>{const b=e.target.closest('button');if(b){S.side=b.dataset.side;save();renderToday()}};
 $('toProgress').onclick=()=>{renderProgress();show('progress')};
-$('back').onclick=()=>{stopCheck();renderToday();show('today')};
+$('back').onclick=()=>{stopCheck();from='today';goBack()};
 
 // ---------- keyboard ----------
 const KB=[60,61,62,63,64,65,66,67,68,69,70,71,72];
@@ -792,6 +848,16 @@ function flash(m){$('kb').querySelectorAll('.lit').forEach(k=>k.classList.remove
 // ---------- questions ----------
 let D=null;
 const pick=a=>a[Math.floor(Math.random()*a.length)];
+// lean towards drills with a low recent score, and a little towards ones still on a low level
+function weakTrack(pool){
+  const w=pool.map(k=>{const rc=S.rc[k]||[],n=rc.length,miss=n<3?.25:1-rc.reduce((a,b)=>a+b,0)/n;return 1+2.5*miss+.6*(1-S.lv[k]/Math.max(1,TRACKS[k].levels.length-1))});
+  let x=Math.random()*w.reduce((a,b)=>a+b,0);for(let i=0;i<pool.length;i++)if((x-=w[i])<0)return pool[i];return pool[pool.length-1];
+}
+// the same for answers: one that keeps being missed, such as a fourth, comes up more often
+const missKey=k=>k==='ints'?'nameint':k;
+function weakPick(k,a){if(!SM)return pick(a);const m=S.miss[missKey(k)]||{},w=a.map(x=>1+3*(m[x]||0));
+  let x=Math.random()*w.reduce((p,c)=>p+c,0);for(let i=0;i<a.length;i++)if((x-=w[i])<0)return a[i];return a[a.length-1]}
+function noteMiss(k,id,missed){const m=S.miss[missKey(k)]||(S.miss[missKey(k)]={});m[id]=Math.round(100*(missed?(m[id]||0)*.6+.4:(m[id]||0)*.7))/100}
 const ivName=s=>IV.find(v=>v.s===s).n;
 function makeQ(k){
   const L=lvlOf(k);
@@ -803,20 +869,20 @@ function makeQ(k){
       reveal:ok=>ok?'Yes! '+nm(m):'It was '+nm(m)};
   }
   if(k==='ints'){
-    const s=pick(L.ivs),down=L.down&&Math.random()<.5,root=down?pick([67,69,71,72,74]):pick([55,57,59,60,62,64,65]),t=down?root-s:root+s;
+    const s=weakPick(k,L.ivs),down=L.down&&Math.random()<.5,root=down?pick([67,69,71,72,74]):pick([55,57,59,60,62,64,65]),t=down?root-s:root+s;
     return {k,kind:'mic',root,target:t,semis:s,steps:[root,t],
       instr:'First note is '+nm(root),sub:(S.mode==='sing'?'Sing':'Play')+' the second note. It goes '+(down?'down':'up')+'.',
       reveal:ok=>(ok?'Yes! ':'It was ')+ivName(s)+' ('+nm(root)+' to '+nm(t)+')',hint:'Think: '+IV.find(v=>v.s===s).h};
   }
   if(k==='nameint'){
-    const s=pick(L.ivs),down=L.down&&Math.random()<.5,root=down?pick([67,69,71,72]):pick([55,57,59,60,62,64]),t=down?root-s:root+s;
+    const s=weakPick(k,L.ivs),down=L.down&&Math.random()<.5,root=down?pick([67,69,71,72]):pick([55,57,59,60,62,64]),t=down?root-s:root+s;
     return {k,kind:'choice',answer:String(s),steps:L.harm?[[root,t]]:[root,t],gap:.75,
       choices:IV.filter(v=>L.ivs.includes(v.s)).map(v=>({id:String(v.s),l:v.n,s:v.s+' semitone'+(v.s>1?'s':'')})),
       instr:'Name the interval',sub:L.harm?'Two notes played together.':'Two notes, going '+(down?'down':'up')+'.',
       reveal:ok=>(ok?'Yes! ':'It was ')+ivName(s),hint:'Think: '+IV.find(v=>v.s===s).h};
   }
   if(k==='chords'){
-    const id=pick(L.q),root=pick([53,55,57,59,60,62]);let ns=CHORDS[id].iv.map(i=>root+i),inv=0;
+    const id=weakPick(k,L.q),root=pick([53,55,57,59,60,62]);let ns=CHORDS[id].iv.map(i=>root+i),inv=0;
     if(L.inv){inv=Math.floor(Math.random()*ns.length);for(let i=0;i<inv;i++){ns.push(ns.shift()+12)}}
     return {k,kind:'choice',answer:id,steps:[ns,...ns],gap:.55,firstGap:true,
       choices:L.q.map(c=>({id:c,l:CHORDS[c].n,s:CHORDS[c].h})),
@@ -826,13 +892,13 @@ function makeQ(k){
   if(k==='read')return {k,...readQ(L)};
   if(k==='sight')return {k,...sightQ(L)};
   if(k==='progs'){
-    const id=pick(L.q),key=pick([55,57,58,60,62]),minor=/^i( |$)/.test(id),home=vlead(key,minor?RN.i:RN.I);
+    const id=weakPick(k,L.q),key=pick([55,57,58,60,62]),minor=/^i( |$)/.test(id),home=vlead(key,minor?RN.i:RN.I);
     return {k,kind:'choice',answer:id,steps:[home,[],...id.split(' ').map(c=>vlead(key,RN[c]))],gap:.9,dur:1.1,
       choices:L.q.map(c=>({id:c,l:rnLabel(c),s:rnNums(c)+(PNAME[c]?' · '+PNAME[c]:'')})),
       instr:'Which chord change?',sub:'Home chord first, then the change.',
       reveal:ok=>(ok?'Yes! ':'It was ')+rnLabel(id)+' ('+rnNums(id)+')',hint:PNAME[id]?'Known as '+PNAME[id]+'.':'Listen for where the bass goes.'};
   }
-  const id=pick(L.q),root=pick([57,58,59,60,62]);
+  const id=weakPick(k,L.q),root=pick([57,58,59,60,62]);
   return {k,kind:'choice',answer:id,steps:SCALES[id].iv.map(i=>root+i),gap:.32,dur:.9,
     choices:L.q.map(c=>({id:c,l:SCALES[c].n,s:SCALES[c].h})),
     instr:'Which scale?',sub:'Going up from '+nm(root)+'.',
@@ -989,7 +1055,9 @@ function newQ(){
   const tr=activeTracks();
   let pool=tr;
   if(D.phase==='both'){const gs=['m','eng','rhy'],g=pick(gs);pool=tr.filter(k=>g==='m'?!special(k):TRACKS[k][g])} // music, sound or rhythm, then a drill
-  let k=pick(pool);for(let i=0;i<3&&tr.length>2&&k===D.lastK;i++)k=pick(pool);D.lastK=k;
+  if(SM==='music'){const ry=Math.random()<.25;pool=tr.filter(k=>!TRACKS[k].rhy===!ry)}
+  let k;if(SM){const o=pool.filter(k=>k!==D.lastK);k=weakTrack(o.length?o:pool)}
+  else{k=pick(pool);for(let i=0;i<3&&tr.length>2&&k===D.lastK;i++)k=pick(pool)}D.lastK=k;
   D.q=TRACKS[k].eng?makeEngQ(k):TRACKS[k].rhy?makeRhyQ(k):makeQ(k);D.taps=[];clearTimeout(D.padT);clearTimeout(D.auto);D.tries=0;D.locked=false;D.aud=false;
   const q=D.q;
   $('result').textContent='';$('result').className='result';$('heard').textContent='';clearKb();
@@ -1011,7 +1079,7 @@ function newQ(){
 function ask(){
   const q=D.q;let ms;
   if(q.kind==='ab'){$('sndTag').textContent='';$('staff').hidden=true;return askAb()}
-  if(!q.snd){q.snd=S.snd==='mix'||S.side==='both'?pick(SNDS.filter(x=>x!==D.lastSnd)):S.snd;q.vow=pick(Object.keys(VOWELS))}
+  if(!q.snd){q.snd=S.snd==='mix'||SM||S.side==='both'?pick(SNDS.filter(x=>x!==D.lastSnd)):S.snd;q.vow=pick(Object.keys(VOWELS))}
   D.lastSnd=curSnd=q.snd;vowelNow=q.vow;
   $('staff').hidden=!q.look;
   if(q.look&&(!q.shown||!$('staff').querySelector('svg'))){const first=!q.shown;q.shown=1;drawStaff(q.look);if(first){$('sndTag').textContent='';$('listenTxt').textContent='';return}}
@@ -1039,13 +1107,14 @@ function answerChoice(id,btn){
   if(!D||D.locked||btn.classList.contains('no'))return;
   D.tries++;
   if(id===D.q.answer){btn.classList.add('ok');return finishQ(true)}
-  btn.classList.add('no');$('result').className='result bad';$('result').textContent='Not that one. Listen again?';
+  if(D.q.kind==='choice')noteMiss(D.q.k,id,true);btn.classList.add('no');$('result').className='result bad';$('result').textContent='Not that one. Listen again?';
   if(D.tries>=2||(D.q.kind==='ab'&&D.q.choices.length===2))finishQ(false);
 }
 function finishQ(ok){
   D.locked=true;const q=D.q,first=ok&&D.tries===1;if(ok)cheer();
   D.asked++;if(first)D.first++;if(ok)D.got++;
   D.used[q.k]=(D.used[q.k]||0)+1;
+  if(q.kind==='choice'||q.k==='ints')noteMiss(q.k,q.k==='ints'?q.semis:q.answer,!first);
   const rc=S.rc[q.k];rc.push(first?1:0);if(rc.length>10)rc.shift();
   $('result').className='result '+(ok?'good':'bad');
   $('result').textContent=q.reveal(ok)+(ok&&!first&&q.kind!=='choice'&&q.kind!=='ab'?', in '+D.tries+' tries':'');
@@ -1057,7 +1126,7 @@ function finishQ(ok){
     $('tally').textContent=D.first+' / '+D.asked+' first try';adapt(q.k);save();$('choices').classList.add('after');$('sub').textContent='Tap any answer to hear how it sounds.';$('slideGo').hidden=true;
     clearTimeout(D.abT);
     if(q.pad&&ok)stopLoopSound();else if(!PL||q.pad)askAb('b');else if(!ok)hear('b');abUi();
-    if(ok&&D.phase==='both')D.auto=setTimeout(nextQ,q.pad?3600:3000); // keep a shuffle moving; any tap on the answers cancels this
+    if(ok&&(SM||D.phase==='both'))D.auto=setTimeout(nextQ,q.pad?3600:3000); // keep a shuffle moving; any tap on the answers cancels this
     return;
   }
   let wait=ok?2600:3400;$('reveal').textContent='Next';
@@ -1096,10 +1165,10 @@ function openCheck(done,title){
   hpScreen(title||'Put your headphones on','Start quiet and turn up until it is comfortable, below 60% volume. If you hear nothing, turn off silent mode.',
     [['Start check',side,1],['Skip, my headphones are on',()=>fin(true,true)],['No headphones today',()=>fin(false,false)]]);
 }
-$('hpBack').onclick=()=>{stopLoopSound();HC=null;if(D)endDrill();else{renderToday();show('today')}};
+$('hpBack').onclick=()=>{stopLoopSound();HC=null;if(D)endDrill();else{goBack()}};
 function adapt(k){
   const rc=S.rc[k];
-  if(special(k)&&S.lv[k]<TRACKS[k].levels.length-1&&rc.length>=5&&rc.slice(-5).every(x=>x)&&(D.q.slide||D.q.pad||D.q.choices.length>2)){S.lv[k]++;S.rc[k]=[];D.ups.push(k);$('lvlName').textContent='Five in a row! Next up: '+lvlOf(k).n;return true}
+  if((special(k)||SM)&&S.lv[k]<TRACKS[k].levels.length-1&&rc.length>=5&&rc.slice(-5).every(x=>x)&&(D.q.slide||D.q.pad||!D.q.choices||D.q.choices.length>2)){S.lv[k]++;S.rc[k]=[];D.ups.push(k);$('lvlName').textContent='Five in a row! Next up: '+lvlOf(k).n;return true}
   if(rc.length<10)return false;
   const sc=rc.reduce((a,b)=>a+b,0),n=TRACKS[k].levels.length;
   if(sc>=8&&S.lv[k]<n-1){S.lv[k]++;S.rc[k]=[];D.ups.push(k);$('lvlName').textContent='Level up! '+TRACKS[k].short+': '+lvlOf(k).n;return true}
@@ -1118,31 +1187,47 @@ function newD(phase,hp){
 }
 async function startDrill(){
   ctx();
+  if(SM){ // started from the home screen
+    const phase=side(),b=$('hStart');if(b.disabled)return;
+    const go=async hp=>{
+      b.disabled=true;b.textContent='Getting sounds ready…';
+      loadSongs();const t0=Date.now();await Promise.race([loadHits(),new Promise(r=>setTimeout(r,2500))]);
+      while(SM!=='music'&&Object.keys(LB).length<2&&Date.now()-t0<3000)await new Promise(r=>setTimeout(r,60));
+      b.disabled=false;b.textContent='Start';
+      newD(phase,hp);show('exercise');tick();if(micMode()&&SM==='music')listenOn();newQ()};
+    if(SM==='music'){
+      if(micMode()){if(!await openMic())micFailed()}else{closeMic();audioKind('playback')}
+      return go({stereo:true,bass:true})}
+    closeMic();const hp=hpToday();if(hp){audioKind('playback');return go(hp)}
+    return openCheck(h=>{S.hp={day:today(),stereo:h.stereo,bass:h.bass};save();go(h)});
+  }
   if(S.side==='rhythm'){closeMic();audioKind('playback');loadSongs();await Promise.race([loadHits(),new Promise(r=>setTimeout(r,2500))]);newD('rhythm',{bass:true,stereo:true});show('exercise');tick();return newQ()}
   if(S.side==='engineer'||S.side==='both'){
     closeMic();loadHits();
     return openCheck(hp=>{
-      if(S.side==='engineer'&&S.etype==='pan'&&!hp.stereo){renderToday();show('today');return modal('Panning needs headphones','A phone speaker can\'t place sounds left and right. Put headphones on, or pick another drill.')}
+      if(S.side==='engineer'&&S.etype==='pan'&&!hp.stereo){goBack();return modal('Panning needs headphones','A phone speaker can\'t place sounds left and right. Put headphones on, or pick another drill.')}
       newD(S.side,hp);show('exercise');tick();newQ();
     });
   }
   if(micMode()){
     const ok=await openMic();
-    if(!ok){S.mode='tap';if(S.type==='ints')S.type='nameint';save();renderToday();modal('Microphone not available','The phone didn\'t give the app the microphone ('+micErr+'). You can allow it in your browser settings. For now, this session uses tap answers.')}
+    if(!ok)micFailed()
   }
   newD('musician',{});
   show('exercise');tick();
-  if(micMode()){
+  if(micMode())listenOn();
+  setTimeout(newQ,400);
+}
+function micFailed(){S.micAs=S.mode;S.mode='tap';if(S.type==='ints')S.type='nameint';save();renderToday();modal('Microphone not available','The phone didn\'t give the app the microphone ('+micErr+'). You can allow it in your browser settings. For now, this session uses tap answers.')}
+function listenOn(){
     onNote=m=>{$('heard').textContent=nm(m);if(D&&D.q&&D.q.kind==='mic'){flash(m);answerNote(m)}};
     onLevel=r=>$('dot').classList.toggle('hear',r>=gate&&performance.now()>=muteUntil);
     startLoop();
-  }
-  setTimeout(newQ,400);
 }
 function endDrill(){
   if(!D)return;clearTimeout(D.tt);clearTimeout(D.abT);clearTimeout(D.sw);clearTimeout(D.auto);clearTimeout(D.padT);stopLoopSound();stopLoop();hushNotes();document.querySelector('#exercise main').classList.remove('swap');onNote=null;onLevel=null;
   const mins=Math.max(1,Math.round((Date.now()-D.startedAt)/60000));
-  if(D.asked>0)S.history.push({day:today(),t:Date.now(),asked:D.asked,first:D.first,mode:S.mode,type:S.side==='engineer'?S.etype:S.side==='rhythm'?S.rtype:S.side==='both'?'mixed':S.type,side:S.side,mins});
+  if(D.asked>0)S.history.push({day:today(),t:Date.now(),asked:D.asked,first:D.first,mode:S.mode,type:SM?'auto':S.side==='engineer'?S.etype:S.side==='rhythm'?S.rtype:S.side==='both'?'mixed':S.type,side:SM||S.side,mins});
   if(S.history.length>200)S.history=S.history.slice(-200);
   save();
   $('sumDate').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'long'});
@@ -1154,9 +1239,9 @@ function endDrill(){
   $('sumNext').textContent=D.ups.length?'You moved up in '+[...new Set(D.ups)].map(k=>TRACKS[k].short.toLowerCase()).join(' and ')+' today.':used.length>4?'You covered '+used.length+' different drills. Your level in each one is on the Progress page.':used.length?'Next time: '+used.map(k=>TRACKS[k].short.toLowerCase()+' level '+(S.lv[k]+1)).join(', ')+'. Use Play again as often as you like.':'';
   D=null;show('summary');
 }
-$('start').onclick=startDrill;
+$('start').onclick=()=>{SM=null;from='custom';startDrill()};
 $('quit').onclick=endDrill;
-$('done').onclick=()=>{renderToday();show('today')};
+$('done').onclick=()=>{goBack()};
 $('again').onclick=()=>{if(!D||!D.q)return;if(D.q.kind!=='ab')return ask();if(D.q.pad&&!D.locked&&!PL){padReset();return askAb()}clearTimeout(D.abT);if(PL){D.last=PL.which;stopLoopSound();abUi()}else if(D.aud){D.aud=false;markCur(null);askAb('b')}else askAb(D.last||'b')};
 $('slider').oninput=()=>{$('slideVal').textContent=fRead(sl2f(+$('slider').value))};
 $('slider').onchange=()=>{if(D&&D.q&&D.q.slide&&D.locked)audition(sl2f(+$('slider').value))};
@@ -1196,7 +1281,7 @@ function renderSnd(){$('sndSeg').innerHTML=[['mix','Mix','changes each time'],..
 $('sndSeg').onclick=e=>{const b=e.target.closest('button');if(b){S.snd=b.dataset.snd;save();renderSnd();curSnd=S.snd==='mix'?pick(SNDS):S.snd;vowelNow='ah';[60,64,67].forEach((m,i)=>tone(m,i*.25,1))}};
 renderSnd();
 if(!micPossible&&S.mode!=='tap'){S.mode='tap';if(S.type==='ints')S.type='nameint'}
-renderToday();
+renderHome();
 }
 </script>
 </body>
