@@ -104,7 +104,7 @@ main{flex:1;padding:20px 20px calc(env(safe-area-inset-bottom) + 24px);max-width
 .ab.one{grid-template-columns:minmax(0,1fr)}
 .two{grid-template-columns:repeat(2,minmax(0,1fr))}
 .pad{min-height:170px;border-radius:20px;background:var(--field);color:#fff;font-family:Sora,sans-serif;font-size:24px;font-weight:700;width:100%;touch-action:none;user-select:none;-webkit-user-select:none}
-.pad.hit{background:var(--acc)}.pad:disabled{opacity:.55}
+.pad.hit{background:var(--acc)}.pad:disabled{opacity:.55}.pad.cnt{font-size:96px;line-height:1}
 .lane{position:relative;height:26px;border-bottom:2px solid var(--line);margin:0 10px 8px}.lane i{position:absolute;bottom:-7px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:var(--field)}
 .lane.you i{background:var(--acc)}.lanes p{margin:0;font-size:13px;color:var(--soft)}
 .four{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -610,7 +610,7 @@ const RHY={
    {n:'With drums',src:'drums',tol:.14},{n:'Full band',src:'band',tol:.11},{n:'No drums',src:'nodrums',tol:.11},{n:'Keep going when the music stops',src:'band',tol:.1,cut:true}]},
  keep:{name:'Keep the tempo',short:'Keep time',sub:'through silence',rhy:true,levels:[
    {n:'Drums, 2 silent bars',src:'drums',hear:2,gap:2,sp:.06,tol:.13},{n:'Full band, 2 silent bars',src:'band',hear:2,gap:2,sp:.05,tol:.12},{n:'No drums, 2 silent bars',src:'nodrums',hear:2,gap:2,sp:.05,tol:.11},
-   {n:'1 bar, then 3 silent bars',src:'band',hear:1,gap:3,sp:.04,tol:.1},{n:'2 bars, then 4 silent bars',src:'band',hear:2,gap:4,sp:.035,tol:.1},{n:'Four clicks, then 4 silent bars',src:'clicks',hear:1,gap:4,sp:.035,tol:.09}]}};
+   {n:'Full band, 3 silent bars',src:'band',hear:1,gap:3,sp:.04,tol:.1},{n:'Full band, 4 silent bars',src:'band',hear:2,gap:4,sp:.035,tol:.1},{n:'Clicks only, 4 silent bars',src:'clicks',hear:1,gap:4,sp:.035,tol:.09}]}};
 const RTYPES=[['mixed','Mixed','a bit of all'],...Object.entries(RHY).map(([k,t])=>[k,t.short,t.sub])];
 Object.assign(TRACKS,ENG,RHY);
 const METERS={'4/4':{g:[2,2,2,2],r:'KSKS',s:'four to the bar'},'3/4':{g:[2,2,2],r:'Kss',s:'waltz'},'6/8':{g:[3,3],r:'KS',s:'two groups of three'},'5/4':{g:[2,2,2,2,2],r:'KssKs',s:'3 + 2'},
@@ -886,7 +886,7 @@ function playPair(a,b,start,once){
   const t=ac.currentTime+.03,out=ac.createGain();out.gain.setValueAtTime(0,t);out.gain.linearRampToValueAtTime(1,t+.08);out.connect(ac.destination);
   const mk=(ch,on)=>{const s=ac.createBufferSource(),v=ac.createGain();s.buffer=toBuf(ch,g);s.loop=!once;v.gain.value=on?1:0;s.connect(v);v.connect(out);s.start(t);return[s,v]};
   const[x,xv]=mk(A,start!=='b'),[y,yv]=mk(B,start==='b');
-  PL={out,src:[x,y],v:{a:xv,b:yv},which:start||'a',dur:A[0].length/ac.sampleRate};
+  PL={out,src:[x,y],v:{a:xv,b:yv},which:start||'a',t0:t,dur:A[0].length/ac.sampleRate};
   if(once){const me=PL;setTimeout(()=>{if(PL===me){stopLoopSound();if(D&&D.q&&D.q.kind==='ab')abUi()}},me.dur*1000+60)}
 }
 function hear(w){if(!PL)return;const t=ac.currentTime;PL.which=w;['a','b'].forEach(k=>{PL.v[k].gain.cancelScheduledValues(t);PL.v[k].gain.setTargetAtTime(k===w?1:0,t,.008)})}
@@ -1321,14 +1321,13 @@ function makeRhyQ(k){
   }
   // a song with the parts this level asks for
   const song=(v,src)=>{if(src!=='nodrums')return loopOf(src,v,sr);const st={...stemsOf(v,sr)};delete st.drums;const x=sumStems(st);return gainBy(x,Math.min(.09/rmsOf(x),.6/peakOf(x)))};
-  if(k==='keep'){ // music, silence, then one bar of music again, all in one sound so the return is exactly in time
+  if(k==='keep'){ // the sound loops; startKeep drops it out after a countdown, once the taps are steady
     const clicks=L.src==='clicks',v=clicks?null:nextSong(),T=clicks?0:typeof v==='string'?SONGS.find(x=>x.id===v).T:240/(v?112:94),beat=clicks?60/(76+Math.random()*50):typeof v==='string'?T/8:T/4;
-    const bar=Math.round(beat*4*sr),out=new Float32Array((L.hear+L.gap+1)*bar),on=i=>i<L.hear*bar||i>=(L.hear+L.gap)*bar;
     if(!clicks&&songName(v))q.vote={key:vSong(v),n:songName(v),part:L.src==='nodrums'?'no drums':srcName(L.src).toLowerCase()};
-    if(clicks){const H=hits(),h=H.x;if(H.id)q.vote={key:vKit(H.id),n:KITS[H.id],part:'click'};for(let b=0;b<(L.hear+L.gap+1)*4;b++){const o=Math.round(b*beat*sr);if(on(o+9))for(let i=0;i<h.length&&o+i<out.length;i++)out[o+i]+=h[i]*(b%4?.5:.8)}}
-    else{const x=song(v,L.src),f=Math.round(.012*sr),a=L.hear*bar,z=(L.hear+L.gap)*bar;for(let i=0;i<out.length;i++)if(on(i))out[i]=x[i%x.length]*(i<a?Math.min(1,(a-i)/f):Math.min(1,(i-z)/60,(out.length-i)/f))}
-    q.a=q.b=out;q.once=q.pad=q.keep=true;q.beat=beat;q.from=L.hear*4*beat;q.to=(L.hear+L.gap)*4*beat;q.sp=L.sp;q.tol=L.tol;q.need=0;q.answer='';
-    q.instr='Keep the tempo';q.sub=(v!=null&&songName(v)?songName(v)+'. ':'')+'Tap along and keep going through the silence.';q.reveal=ok=>ok?'Steady!':'Not quite';
+    if(clicks){const H=hits(),h=H.x,x=new Float32Array(Math.round(beat*4*sr));if(H.id)q.vote={key:vKit(H.id),n:KITS[H.id],part:'click'};for(let b=0;b<4;b++){const o=Math.round(b*beat*sr);for(let i=0;i<h.length&&o+i<x.length;i++)x[o+i]+=h[i]*(b%4?.5:.8)}q.a=x}
+    else q.a=song(v,L.src);
+    q.b=q.a;q.pad=q.keep=true;q.beat=beat;q.hear=L.hear*4*beat;q.gap=L.gap*4*beat;q.sp=L.sp;q.tol=L.tol;q.need=0;q.answer='';
+    q.instr='Keep the tempo';q.sub=(v!=null&&songName(v)?songName(v)+'. ':'')+'Tap along. Once you\'re steady it counts you down, then the music drops out. Keep tapping until it comes back.';q.reveal=ok=>ok?'Steady!':'Not quite';
   }
   if(k==='pulse'){
     const v=nextSong(),T=typeof v==='string'?SONGS.find(x=>x.id===v).T:240/(v?112:94),x=song(v,L.src);
@@ -1364,12 +1363,12 @@ function judgePulse(t,beat,tol){const iv=t.slice(1).map((x,i)=>x-t[i]),m=iv.redu
   const mult=[.5,1,2].sort((a,b)=>Math.abs(Math.log(m/beat/a))-Math.abs(Math.log(m/beat/b)))[0],off=m/beat/mult-1;
   return{ok:Math.abs(off)<.06&&sd/m<tol,off,sd:sd/m,mult,bpm:60/m}}
 function padReset(){if(!D||!D.q)return;D.taps=[];clearTimeout(D.padT);padLabel()}
-function padLabel(){const q=D.q,b=$('pad');if(!q.pad)return;if(q.keep){b.disabled=!PL||D.locked;b.hidden=D.locked;const t=performance.now()/1000-D.k0;b.textContent=!PL?'Press Play':t<q.from-.05?'Tap along':t<q.to-.05?'Keep going':'It\'s back';return}
+function padLabel(){const q=D.q,b=$('pad');if(!q.pad)return;if(q.keep){b.disabled=!PL||D.locked;b.hidden=D.locked;const t=performance.now()/1000-D.k0;b.classList.toggle('cnt',!!PL&&t>=q.from-4*q.beat-.05&&t<q.from-.05);b.textContent=!PL?'Press Play':t<q.from-4*q.beat-.05?'Tap along':t<q.from-.05?String(Math.min(4,Math.max(1,Math.ceil((q.from-t-.05)/q.beat)))):t<q.to-.05?'Keep going':'It\'s back';return}
   const busy=q.once&&!!PL;b.disabled=busy||D.locked;b.hidden=D.locked;b.textContent=D.locked?'':busy?'Listen':D.taps.length?D.taps.length+(q.once?'':' of '+q.need):'Tap here'}
 function lane(ts,len,who,lab){return`<p>${lab}</p><div class="lane ${who}">${ts.map(t=>`<i style="left:${Math.max(0,Math.min(100,100*t/len))}%"></i>`).join('')}</div>`}
 function tapAt(t){ // t in seconds
   const q=D&&D.q;if(!q||!q.pad||D.locked||(q.keep?!PL:q.once&&PL))return;
-  D.taps.push(t);if(q.keep)return;clearTimeout(D.padT);
+  D.taps.push(t);if(q.keep)return keepReady(q);clearTimeout(D.padT);
   if(q.cut&&D.taps.length===5)stopLoopSound(),abUi();
   if(D.taps.length>=q.need)return setTimeout(()=>{if(D&&D.q===q&&!D.locked)endTaps()},120);
   padLabel();
@@ -1378,9 +1377,23 @@ function tapAt(t){ // t in seconds
 }
 // follow one run of Keep the tempo: change the label as the sound drops out and returns, then judge
 function startKeep(q){
-  const me=PL,live=()=>D&&D.q===q&&PL===me&&!D.locked;D.k0=performance.now()/1000+.03;D.taps=[];padLabel();
-  [q.from,q.to].forEach(t=>setTimeout(()=>{if(live())padLabel()},t*1000));
-  setTimeout(()=>{if(live())endKeep()},me.dur*1000-30);
+  D.k0=performance.now()/1000+.03;D.taps=[];q.from=q.to=Infinity;
+  if(D.locked)keepDrop(q,q.hear);else padLabel(); // hearing it again after answering: no taps to wait for
+}
+// four steady taps start the countdown; after six bars uneven ones will do
+function keepReady(q){
+  if(q.from<Infinity)return;const t=D.taps.slice(-4),now=performance.now()/1000-D.k0,bar=4*q.beat;if(t.length<4)return;
+  const j=judgePulse(t,q.beat,.18);if(!(Math.abs(j.off)<.12&&j.sd<.18)&&now<6*bar)return;
+  keepDrop(q,(Math.ceil(now/bar+.1)+1)*bar)} // the countdown fills the next whole bar
+// from, in seconds since the sound started: silence begins; the bar before it counts 4, 3, 2, 1
+function keepDrop(q,from){
+  const me=PL,live=()=>D&&D.q===q&&PL===me,b=q.beat,g=me.out.gain,at=x=>me.t0+x,end=from+q.gap+4*b;q.from=from;q.to=from+q.gap;
+  g.setValueAtTime(1,at(q.from)-.012);g.linearRampToValueAtTime(0,at(q.from));g.setValueAtTime(0,at(q.to)-.002);g.linearRampToValueAtTime(1,at(q.to));
+  const wait=(x,f)=>setTimeout(()=>{if(live())f()},Math.max(0,(D.k0+x)*1000-performance.now()));
+  if(!D.locked)for(let i=0;i<4;i++){const t=at(from-(4-i)*b),o=ac.createOscillator(),e=ac.createGain();o.frequency.value=i?1320:1760;e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(.09,t+.003);e.gain.exponentialRampToValueAtTime(.0005,t+.07);o.connect(e);e.connect(me.out);o.start(t);o.stop(t+.08);
+    wait(from-(4-i)*b,padLabel)}
+  [q.from,q.to].forEach(x=>wait(x,padLabel));
+  wait(end-.03,()=>{if(D.locked){stopLoopSound();abUi()}else endKeep()});
 }
 const median=a=>[...a].sort((x,y)=>x-y)[a.length>>1];
 function judgeKeep(t,q){ // t: taps, in seconds from the start of the sound
@@ -1425,7 +1438,7 @@ function abUi(){
   $('again').textContent=on?'Pause':'Play';
   $('reveal').textContent=!D.locked?'Show me':D.left<=0?'Finish':'Next';
 }
-function askAb(w){const q=D.q;clearTimeout(D.abT);if(!q.la)w='b';playPair(q.a,q.b,w,q.once);if(q.keep&&!D.locked)startKeep(q);abUi();
+function askAb(w){const q=D.q;clearTimeout(D.abT);if(!q.la)w='b';playPair(q.a,q.b,w,q.once);if(q.keep)startKeep(q);abUi();
   if(!w){const dur=PL.dur*1000;D.abT=setTimeout(()=>{if(D&&D.q===q&&PL&&PL.which==='a'){hear('b');abUi()}},dur>2300?dur:dur+30)}}
 function pickAb(w){if(!D||!D.q)return;clearTimeout(D.abT);if(D.locked&&D.aud){D.aud=false;markCur(null);askAb(w);return}if(PL){hear(w);abUi()}else askAb(w)}
 function markCur(id){$('choices').querySelectorAll('button').forEach(b=>b.classList.toggle('cur',b.dataset.id===id))}
