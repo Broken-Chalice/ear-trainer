@@ -1019,8 +1019,8 @@ function makeRhyQ(k){
   }
   if(k==='tapb'){
     const beat=60/(78+Math.random()*(L.bars>1?30:22)),st=beat/4,all=[];for(let i=L.step;i<L.bars*16;i+=L.step)all.push(i);
-    const n=L.n0+Math.floor(Math.random()*(L.n1-L.n0+1)),pats=S.lv.tapb===0?all.filter(i=>i%4===0||Math.random()<.5):all;let p;
-    do{p=[0,...pats.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).slice(0,n-1).map(x=>x[1])].sort((a,b)=>a-b)}while(new Set(p.slice(1).map((x,i)=>x-p[i])).size<2||p.length<4);
+    const n=L.n0+Math.floor(Math.random()*(L.n1-L.n0+1)),easy=()=>S.lv.tapb===0?all.filter(i=>i%4===0||Math.random()<.5):all;let p; // draw again each time: some draws have only even beats
+    do{p=[0,...easy().map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).slice(0,n-1).map(x=>x[1])].sort((a,b)=>a-b)}while(new Set(p.slice(1).map((x,i)=>x-p[i])).size<2||p.length<4);
     const H=hits(),snd=pick(['x','s','t','k']),x=new Float32Array(Math.round((p[p.length-1]*st+.3)*sr)),put=(h,t,v)=>{const o=Math.round(t*sr);for(let i=0;i<h.length&&o+i<x.length;i++)x[o+i]+=h[i]*v};
     for(let i=0;i<L.bars*4;i++)if(i*4<=p[p.length-1])put(H.h,i*beat,.12);p.forEach(i=>put(H[snd],i*st,.55));
     q.a=q.b=x;q.once=true;q.pad=true;q.pat=p.map(i=>i*st);q.len=L.bars*4*beat;q.tol=Math.max(.09,L.step*st*.5);q.need=p.length;q.answer='';
