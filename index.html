@@ -101,6 +101,12 @@ main{flex:1;padding:20px 20px calc(env(safe-area-inset-bottom) + 24px);max-width
 .ab button[aria-pressed=true]{border-color:var(--field);background:var(--field);color:#fff}
 .stack{display:flex;flex-direction:column;gap:10px}
 .lvl{gap:12px}#tally{white-space:nowrap;flex:none}
+#exercise main{transition:opacity .22s}#exercise main.swap{opacity:0;pointer-events:none}
+.tick{position:fixed;left:50%;top:42%;width:132px;height:132px;margin:-66px 0 0 -66px;border-radius:50%;background:var(--good);display:grid;place-items:center;opacity:0;pointer-events:none;z-index:5}
+.tick svg{width:76px;height:76px;fill:none;stroke:#fff;stroke-width:9;stroke-linecap:round;stroke-linejoin:round}
+.tick.go{animation:tick 1s ease-out}
+@keyframes tick{0%{opacity:0;transform:scale(.6)}18%{opacity:1;transform:scale(1.06)}30%,65%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){@keyframes tick{0%,70%{opacity:1}100%{opacity:0}}}
 /* summary */
 .score{font-family:Sora,sans-serif;font-size:72px;font-weight:800;line-height:1}
 .hist{display:flex;flex-direction:column;gap:6px}
@@ -253,6 +259,7 @@ main{flex:1;padding:20px 20px calc(env(safe-area-inset-bottom) + 24px);max-width
   </main>
 </section>
 
+<div class="tick" id="tick" aria-hidden="true"><svg viewBox="0 0 76 76"><path d="M16 40l15 15 30-34"/></svg></div>
 <div class="modal" id="modal"><div><h3 id="mTitle"></h3><p id="mText" style="margin:0"></p><button class="big" id="mOk">OK</button></div></div>
 
 <script>
@@ -538,10 +545,12 @@ const ETYPES=[['mixed','Mixed','a bit of all'],...Object.entries(ENG).map(([k,t]
 Object.keys(TRACKS).forEach(k=>{if(S.lv[k]==null)S.lv[k]=0;S.lv[k]=Math.min(S.lv[k],TRACKS[k].levels.length-1);if(!S.rc[k])S.rc[k]=[]});
 
 // ---------- audio ----------
-let ac=null,master=null;
+let ac=null,master=null,noteOut=null;
+function newMaster(){master=ac.createGain();master.gain.value=.9;master.connect(noteOut)}
+// silence any notes still sounding or waiting to sound, so they can't run into the next question
+function hushNotes(){if(!master)return;const m=master;m.gain.setTargetAtTime(0,ac.currentTime,.03);setTimeout(()=>m.disconnect(),300);newMaster()}
 function ctx(){
-  if(!ac){const C=window.AudioContext||window.webkitAudioContext;ac=new C();master=ac.createGain();master.gain.value=.9;
-    const lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=4200;master.connect(lp);lp.connect(ac.destination)}
+  if(!ac){const C=window.AudioContext||window.webkitAudioContext;ac=new C();noteOut=ac.createBiquadFilter();noteOut.type='lowpass';noteOut.frequency.value=4200;noteOut.connect(ac.destination);newMaster()}
   if(ac.state==='suspended')ac.resume();
   return ac;
 }
@@ -1111,7 +1120,7 @@ function ask(){
   if(q.look&&!q.sing&&(!q.shown||!$('staff').querySelector('svg'))){const first=!q.shown;q.shown=1;drawStaff(q.look);if(first){$('sndTag').textContent='';$('listenTxt').textContent='';return}}
   if(q.firstGap){ // chord: block chord, pause, then arpeggio
     playSteps([q.steps[0]],1,1.4);const a=q.steps.slice(1);
-    setTimeout(()=>{if(D&&D.q===q)playSteps(a,q.gap,1.1)},1200);
+    setTimeout(()=>{if(D&&D.q===q&&!D.swap)playSteps(a,q.gap,1.1)},1200);
     ms=1200+((a.length-1)*q.gap+1.15)*1000;muteUntil=performance.now()+ms;
   }else ms=playSteps(q.steps,q.gap||.75,q.dur||1.3);
   if(q.k==='ints')lightPc(q.root,'ref');
@@ -1137,7 +1146,7 @@ function answerChoice(id,btn){
   if(D.tries>=2||(D.q.kind==='ab'&&D.q.choices.length===2))finishQ(false);
 }
 function finishQ(ok){
-  D.locked=true;const q=D.q,first=ok&&D.tries===1;
+  D.locked=true;const q=D.q,first=ok&&D.tries===1;if(ok)cheer();
   D.asked++;if(first)D.first++;if(ok)D.got++;
   D.used[q.k]=(D.used[q.k]||0)+1;
   const rc=S.rc[q.k];rc.push(first?1:0);if(rc.length>10)rc.shift();
@@ -1151,20 +1160,28 @@ function finishQ(ok){
     $('tally').textContent=D.first+' / '+D.asked+' first try';adapt(q.k);save();$('choices').classList.add('after');$('sub').textContent='Tap any answer to hear how it sounds.';$('slideGo').hidden=true;
     clearTimeout(D.abT);
     if(q.pad&&ok)stopLoopSound();else if(!PL||q.pad)askAb('b');else if(!ok)hear('b');abUi();
-    if(ok&&D.phase==='both')D.auto=setTimeout(nextQ,q.pad?2600:1800); // keep a shuffle moving; any tap on the answers cancels this
+    if(ok&&D.phase==='both')D.auto=setTimeout(nextQ,q.pad?3600:3000); // keep a shuffle moving; any tap on the answers cancels this
     return;
   }
-  let wait=ok?1500:2600;
-  if(!ok){ask();wait=Math.max(wait,muteUntil-performance.now()+400)}
+  let wait=ok?2600:3400;$('reveal').textContent='Next';
+  if(!ok){ask();wait=Math.max(wait,muteUntil-performance.now()+900)}
   $('tally').textContent=D.first+' / '+D.asked+' first try';
   if(adapt(q.k))wait=Math.max(wait,2600);
   save();
   D.auto=setTimeout(nextQ,wait);
 }
+// a right answer: green tick and a short soft chime, over well before the next question starts
+function cheer(){
+  const t=$('tick');t.classList.remove('go');void t.offsetWidth;t.classList.add('go');
+  const a=ctx(),t0=a.currentTime+.02;
+  [[1567,.05],[2490,.03],[4130,.015]].forEach(([f,v],i)=>{const o=a.createOscillator(),g=a.createGain();o.frequency.value=f;g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(v,t0+.006);g.gain.exponentialRampToValueAtTime(.0002,t0+.45-i*.1);o.connect(g);g.connect(a.destination);o.start(t0);o.stop(t0+.5)});
+}
+const BREATH=650; // quiet gap between questions, in ms
 function nextQ(){
-  if(!D)return;clearTimeout(D.auto);stopLoopSound();
+  if(!D||D.swap)return;clearTimeout(D.auto);stopLoopSound();
   if(D.left<=0)return endDrill();
-  newQ();
+  hushNotes();D.swap=true;const m=document.querySelector('#exercise main');m.classList.add('swap');
+  D.sw=setTimeout(()=>{if(!D)return;D.swap=false;m.classList.remove('swap');newQ()},BREATH);
 }
 // ---------- headphone check ----------
 let HC=null;
@@ -1226,7 +1243,7 @@ async function startDrill(){
   setTimeout(newQ,400);
 }
 function endDrill(){
-  if(!D)return;clearTimeout(D.tt);clearTimeout(D.abT);clearTimeout(D.auto);clearTimeout(D.padT);stopLoopSound();stopLoop();onNote=null;onLevel=null;
+  if(!D)return;clearTimeout(D.tt);clearTimeout(D.abT);clearTimeout(D.sw);clearTimeout(D.auto);clearTimeout(D.padT);stopLoopSound();stopLoop();hushNotes();document.querySelector('#exercise main').classList.remove('swap');onNote=null;onLevel=null;
   const mins=Math.max(1,Math.round((Date.now()-D.startedAt)/60000));
   if(D.asked>0)S.history.push({day:today(),t:Date.now(),asked:D.asked,first:D.first,mode:S.mode,type:S.side==='engineer'?S.etype:S.side==='rhythm'?S.rtype:S.side==='both'?'mixed':S.type,side:S.side,mins});
   if(S.history.length>200)S.history=S.history.slice(-200);
@@ -1250,7 +1267,7 @@ $('slideGo').onclick=()=>{if(D&&D.q&&D.q.slide&&!D.locked)answerSlide()};
 $('pad').addEventListener('pointerdown',e=>{e.preventDefault();const q=D&&D.q;if(!q||$('pad').disabled)return;tapAt(e.timeStamp/1000);$('pad').classList.add('hit');setTimeout(()=>$('pad').classList.remove('hit'),90)});
 ['choices','ab','again','slide'].forEach(i=>$(i).addEventListener('pointerdown',()=>{if(D&&D.q&&D.q.kind==='ab')clearTimeout(D.auto)}));
 $('ab').onclick=e=>{const b=e.target.closest('button');if(b)pickAb(b.dataset.ab)};
-$('reveal').onclick=()=>{if(D&&D.q&&D.q.kind==='ab'&&D.locked)return nextQ();if(D&&D.q&&!D.locked){D.tries=Math.max(D.tries,1);finishQ(false)}};
+$('reveal').onclick=()=>{if(D&&D.q&&D.locked)return nextQ();if(D&&D.q&&!D.locked){D.tries=Math.max(D.tries,1);finishQ(false)}};
 $('kb').addEventListener('pointerdown',e=>{
   const k=e.target.closest('.k');if(!k)return;const m=+k.dataset.m;
   tone(m,0,.9);
