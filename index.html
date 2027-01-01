@@ -83,6 +83,7 @@ main{flex:1;padding:20px 20px calc(env(safe-area-inset-bottom) + 24px);max-width
 .beats{display:flex;justify-content:center;gap:14px}.beats i{width:22px;height:22px;border-radius:50%;background:var(--line)}.beats i.on{background:var(--acc)}
 .staff{background:#fff;color:#000;border-radius:14px;padding:4px 6px;min-height:80px;display:flex;align-items:center;justify-content:center;font-size:15px}.staff svg{width:100%;height:auto;display:block}
 .choices:has(>button:nth-child(7)){grid-template-columns:repeat(3,minmax(0,1fr))}
+.choices:has(>button:nth-child(7)):not(.line) button{padding:8px 3px;font-size:15px}
 .choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .choices button{border:2px solid var(--line);border-radius:12px;padding:8px;font-weight:600;line-height:1.2}
 .choices button small{display:block;font-weight:400;font-size:12px;color:var(--soft)}
@@ -589,7 +590,12 @@ const ENG={
  dly:{name:'Delay',short:'Delay',sub:'time the echo',eng:true,new:true,levels:[
    {n:'Short or long echo',t:[110,450]},{n:'3 echo times',t:[90,220,480]},{n:'In time: eighth or quarter',b:[.5,1]},{n:'5 echo times',t:[60,120,220,350,550]},{n:'In time: 4 note lengths',b:[.25,.5,.75,1]},{n:'Tight echoes, 30 to 120 ms',t:[30,55,85,120]}]},
  dist:{name:'Distortion',short:'Distortion',sub:'how much, what kind',eng:true,new:true,levels:[
-   {n:'Clean or driven hard',d:[0,24]},{n:'None, medium or heavy',d:[0,12,26]},{n:'Which kind? 3 types',ty:['soft','hard','bits']},{n:'None, light, medium or heavy',d:[0,7,14,26]},{n:'Which kind? 5 types',ty:['soft','hard','bits','rate','fold']},{n:'Clean or a touch of drive',d:[0,6]}]}};
+   {n:'Clean or driven hard',d:[0,24]},{n:'None, medium or heavy',d:[0,12,26]},{n:'Which kind? 3 types',ty:['soft','hard','bits']},{n:'None, light, medium or heavy',d:[0,7,14,26]},{n:'Which kind? 5 types',ty:['soft','hard','bits','rate','fold']},{n:'Clean or a touch of drive',d:[0,6]}]},
+ what:{name:'What changed?',short:'What changed',sub:'name the effect',eng:true,new:true,levels:[
+   {n:'3 clear effects',fx:['rev','dist','dly'],s:1},{n:'5 clear effects',fx:['rev','dist','dly','bright','comp'],s:1},{n:'8 effects',fx:['rev','dist','dly','bright','dark','comp','up','width'],s:1},
+   {n:'8 effects, subtle',fx:['rev','dist','dly','bright','dark','comp','up','width'],s:.5},{n:'Two effects at once',fx:['rev','dist','dly','bright','dark'],s:1,pair:1},{n:'Subtle, or nothing at all',fx:['none','rev','dist','dly','bright','dark','comp','up'],s:.35}]}};
+// other ways of asking, and the level (counted from 0) each one starts at; upper levels mix them in
+const FORMS={tone:{gap:3},freq:{who:3,four:4},reso:{who:2},bal:{swap:2},pan:{who:2},comp:{pair:2,loud:1},atk:{pair:2,four:3},width:{pair:2},rev:{pair:1,who:2,four:3},dly:{pair:1,who:2,four:3},dist:{pair:1,who:2}};
 const RHY={
  meter:{name:'Name the time signature',short:'Meter',sub:'4/4, 3/4, 7/8',rhy:true,levels:[
    {n:'4/4 or a 3/4 waltz',m:['4/4','3/4']},{n:'+ 6/8',m:['4/4','3/4','6/8']},{n:'+ 5/4',m:['4/4','3/4','6/8','5/4']},{n:'+ 7/8',m:['4/4','3/4','6/8','5/4','7/8']},
@@ -805,6 +811,8 @@ function fxDist(x,sr,ty,d){if(!d)return x;const pk=peakOf(x),k=db(d)/pk,N=x.leng
   else if(ty==='bits')for(let i=0;i<N;i++)y[i]=Math.round(x[i]/pk*7)/7;
   else{const h=Math.round(sr/4000);for(let i=0;i<N;i++)y[i]=x[i-i%h]}
   return level(y,x,sr)}
+// the whole song with one part put through an effect
+function oneThrough(st,who,fn){const rest=Object.keys(st).filter(k=>k!==who).map(k=>st[k]),c=asCh2(fn(st[who]));const o=c.map(w=>{const y=Float32Array.from(w);rest.forEach(x=>{for(let i=0;i<y.length;i++)y[i]+=x[i]});return y});return o.length===1?o[0]:o}
 // plain tones, evened out because ears hear deep and very high tones as quieter
 const EQL=[[50,13],[100,9],[250,4],[500,1],[1000,0],[2000,-1],[3500,-5],[6000,-2],[8000,1],[12000,3]];
 function fxTone(sr,f){let i=0;while(i<EQL.length-2&&f>EQL[i+1][0])i++;const[a,b]=[EQL[i],EQL[i+1]],u=Math.max(0,Math.min(1,Math.log(f/a[0])/Math.log(b[0]/a[0]))),g=.11*db(a[1]+(b[1]-a[1])*u);
@@ -1118,35 +1126,88 @@ function makeEngQ(k){
   const q={k,kind:'ab',sr,la:'Before',lb:'After',slide:L.slide,choices:[]};
   const near=f=>'near '+nm(Math.round(69+12*Math.log2(f/440)));
   const ans=(ok,t)=>(ok?'Yes! ':'It was ')+t;
-  if(k==='tone'){
+  // one or two parts including the drums, where a compressor's timing is easiest to hear
+  const hits2=()=>{const p=LB[v]?Object.keys(LB[v]).filter(x=>x!=='drums'):[];return Math.random()<.5||!p.length?'drums':'drums+'+pick(p)};
+  const lv=S.lv[k],hard=lv/Math.max(1,TRACKS[k].levels.length-1),open=Object.entries(FORMS[k]||{}).filter(([,from])=>lv>=from).map(([n])=>n);
+  const form=open.length&&Math.random()<(lv>=3?.55:.4)?pick(open):null,K=form?null:k;if(form)q.slide=undefined;const mid=(a,b)=>a+(b-a)*hard; // mid: from an easy setting to a hard one as levels rise
+  const AB=(x,y,big,instr,why)=>{ // two treated versions, which has more?
+    const a=Math.random()<.5;q.ab=true;q.la='A';q.lb='B';q.a=a?y:x;const B=a?x:y;q.render=id=>id==='a'?q.a:B;q.answer=a?'a':'b';q.choices=[{id:'a',l:'It\'s A',s:''},{id:'b',l:'It\'s B',s:''}];q.instr=instr;q.sub=why||'Flip between A and B.';q.form='A or B';
+    q.reveal=ok=>ans(ok,(a?'A':'B')+', '+big)};
+  const WHO=(fn,instr,done,ok)=>{ // one part of the song is treated
+    const st=stemsOf(v,sr),names=Object.keys(st),top=Math.max(...names.map(n=>rmsOf(st[n]))),can=names.filter(n=>rmsOf(st[n])>top*.22&&(!ok||ok(n))),w=fresh(can.length?can:names);
+    q.src='band';q.a=sumStems(st);q.render=id=>oneThrough(st,id,fn);q.answer=w;q.choices=names.map(n=>({id:n,l:srcName(n),s:''}));q.instr=instr;q.form='which instrument?';q.reveal=ok=>ans(ok,srcName(w).toLowerCase()+', '+done)};
+  const PICK=(o,instr)=>{const c=fresh(Object.keys(o));q.render=id=>o[id][2]();q.answer=c;q.choices=Object.entries(o).map(([id,x])=>({id,l:x[0],s:x[1]}));q.instr=instr;q.reveal=ok=>ans(ok,o[c][0].toLowerCase())};
+  if(form){
+    const st=()=>stemsOf(v,sr);
+    if(k==='tone'){const gaps=hard>.8?[.25,.5,.75,1]:hard>.5?[.5,1,1.5,2]:[.5,1,2,3],g=fresh(gaps),f=any(150,1100),n={.25:'Quarter octave',.5:'Half an octave',.75:'Three quarters',1:'1 octave',1.5:'1 and a half',2:'2 octaves',3:'3 octaves'};
+      q.src='tone';q.la='First';q.lb='Second';q.a=fxTone(sr,f);q.render=id=>fxTone(sr,f*2**+id);q.answer=String(g);q.choices=gaps.map(x=>({id:String(x),l:n[x],s:x*12+' semitones'}));q.instr='How far up did it jump?';q.sub='The second tone is higher.';q.form='the jump';q.reveal=ok=>ans(ok,n[g].toLowerCase()+', '+fRead(f)+' to '+fRead(f*2**g))}
+    if(k==='freq'&&form==='who'){const g=Math.round(mid(12,8)),f=fresh(D.hp.bass?[250,500,1000,2000,4000]:[500,1000,2000,4000]);WHO(x=>fxBell(x,sr,f,g,1),'Which instrument was boosted?',fHz(f)+' up '+g+' dB',n=>fits(n,v,sr,f))}
+    if(k==='freq'&&form==='four'){const lo=D.hp.bass?pick([120,200,315]):400,hi=pick([2500,4000,6300]),g=Math.round(mid(10,6)),s=src(['drums','part','band','mix'],hi);q.a=loopOf(s,v,sr);q.src=s;q.form='boost or cut?';
+      const B=(f,d)=>()=>fxBell(q.a,sr,f,d,1);PICK({lu:['Lows boosted',fHz(lo),B(lo,g)],ld:['Lows cut',fHz(lo),B(lo,-g*1.5)],hu:['Highs boosted',fHz(hi),B(hi,g)],hd:['Highs cut',fHz(hi),B(hi,-g*1.5)]},'What did the EQ do?')}
+    if(k==='reso'){const f=fresh(D.hp.bass?[250,500,1000,2000,4000]:[500,1000,2000,4000]),d=Math.round(mid(13,8));WHO(x=>fxRing(x,sr,f,d),'Which instrument is ringing?','at '+fHz(f),n=>fits(n,v,sr,f))}
+    if(k==='bal'){const t=st(),names=Object.keys(t),top=Math.max(...names.map(n=>rmsOf(t[n]))),can=names.filter(n=>rmsOf(t[n])>top*.22),g=Math.max(2,Math.round(mid(7,2))),w=fresh(can),dn=pick(can.filter(n=>n!==w));q.src='band';q.a=sumStems(t);
+      q.render=id=>{const o={...t};const d=id===dn?w:dn;o[id]=gainBy(t[id],db(g));o[d]=gainBy(t[d],db(-g));return sumStems(o)};q.answer=w;q.choices=names.map(n=>({id:n,l:srcName(n),s:''}));q.instr='One went up, one went down. Which went up?';q.form='up and down';q.reveal=ok=>ans(ok,srcName(w).toLowerCase()+'. '+srcName(dn)+' went down')}
+    if(k==='pan'){const a=Math.round(mid(90,40)),sd=pick([-1,1]);WHO(x=>fxPan(x,a*sd).map(c=>gainBy(c,Math.SQRT2)),'Which instrument moved to one side?',a+'% '+(sd<0?'left':'right'))}
+    if(k==='comp'&&form==='pair'){const s=src([hits2()]),x=loopOf(s,v,sr),[lo,hi]=hard>.7?[4,11]:[2,16];q.src=s;AB(fxComp(x,sr,hi,.3,90,1.5),fxComp(x,sr,lo,.3,90,1.5),hi+' dB against '+lo,'Which is more compressed?')}
+    if(k==='comp'&&form==='loud'){const s=src([hits2(),'mix']),x=loopOf(s,v,sr),g=hard>.7?6:12,u=Math.round(mid(4,2));q.a=x;q.src=s;q.form='or just louder?';
+      const c=fxComp(x,sr,g,.3,90,1.5);PICK({l:['Just louder','+'+u+' dB, nothing else',()=>gainBy(x,db(u))],c:['Just compressed',g+' dB, same loudness',()=>c],b:['Compressed and louder','both at once',()=>gainBy(c,db(u))]},'Compressed, or just louder?')}
+    if(k==='atk'){const s=src([hits2()]),x=loopOf(s,v,sr);q.src=s;
+      if(form==='pair'){const at=Math.random()<.5,[lo,hi]=at?(hard>.7?[3,25]:[.5,50]):(hard>.7?[80,500]:[40,800]),c=t=>at?fxComp(x,sr,16,t,120):fxComp(x,sr,16,3,t);AB(c(hi),c(lo),hi+' ms against '+lo,at?'Which has the slower attack?':'Which has the slower release?')}
+      else{const c=(a,r)=>fxComp(x,sr,16,a,r);q.a=c(8,180);q.form='what moved?';PICK({af:['Attack got faster','8 to 0.5 ms',()=>c(.5,180)],as:['Attack got slower','8 to 50 ms',()=>c(50,180)],rf:['Release got faster','180 to 35 ms',()=>c(8,35)],rs:['Release got slower','180 to 900 ms',()=>c(8,900)]},'What changed on the compressor?');q.sub='Both are compressed.'}}
+    if(k==='width'){const pic=wideOf(st(),sr),[lo,hi]=hard>.7?[85,130]:hard>.4?[70,140]:[40,170];q.src='band';AB(fxWidth(pic,hi),fxWidth(pic,lo),hi+'% against '+lo+'%','Which is wider?')}
+    if(k==='rev'){
+      if(form==='who')WHO(x=>level(addWet(x,fxVerb(x,sr,2),mid(.9,.5)),x,sr),'Which instrument has reverb?','with reverb',n=>lively(n,v,sr));
+      else{const s=src(['drums','part','part','mix'],0,1),x=loopOf(s,v,sr),mk=(t,d)=>level(addWet(x,fxVerb(x,sr,t),db(d)),x,sr);q.src=s;
+        if(form==='pair'){const[lo,hi]=hard>.7?[1,1.9]:hard>.3?[.8,2.2]:[.5,2.8];AB(mk(hi,-7),mk(lo,-7),hi+' s against '+lo,'Which room is bigger?')}
+        else{q.a=mk(1.1,-10);q.form='size or amount?';PICK({l:['Bigger room','1.1 to 3 s',()=>mk(3,-10)],s:['Smaller room','1.1 to 0.4 s',()=>mk(.4,-10)],m:['More reverb','up 8 dB',()=>mk(1.1,-2)],d:['Less reverb','down 9 dB',()=>mk(1.1,-19)]},'What changed on the reverb?');q.sub='Both have reverb.'}}}
+    if(k==='dly'){
+      if(form==='who')WHO(x=>level(fxEcho(x,sr,pick([.17,.23,.31]),mid(.75,.45),.45),x,sr),'Which instrument has an echo?','with an echo',n=>lively(n,v,sr));
+      else{const s=src(['drums','part','part'],0,1),x=loopOf(s,v,sr),mk=(t,g,f)=>level(fxEcho(x,sr,t/1000,g,f),x,sr);q.src=s;
+        if(form==='pair'){const[lo,hi]=hard>.7?[170,250]:hard>.3?[140,290]:[100,380];AB(mk(hi,.6,.4),mk(lo,.6,.4),hi+' ms against '+lo,'Which echo is longer?')}
+        else{q.a=mk(210,.4,.25);q.form='what moved?';PICK({l:['Longer gap','210 to 380 ms',()=>mk(380,.4,.25)],s:['Shorter gap','210 to 90 ms',()=>mk(90,.4,.25)],m:['More repeats','the echo echoes',()=>mk(210,.4,.8)],u:['Quieter echo','down 9 dB',()=>mk(210,.14,.25)]},'What changed on the delay?');q.sub='Both have an echo.'}}}
+    if(k==='dist'){
+      if(form==='who')WHO(x=>fxDist(x,sr,'soft',Math.round(mid(24,12))),'Which instrument is distorted?',Math.round(mid(24,12))+' dB of drive');
+      else{const s=src(['drums','bass','part','mix']),x=loopOf(s,v,sr),[lo,hi]=hard>.7?[8,15]:hard>.3?[6,18]:[3,24];q.src=s;AB(fxDist(x,sr,'soft',hi),fxDist(x,sr,'soft',lo),hi+' dB of drive against '+lo,'Which is more distorted?')}}
+  }
+  if(K==='what'){
+    const fl=L.fx.filter(x=>x!=='width'||D.hp.stereo),n={none:['Nothing','exactly the same'],rev:['Reverb','more space'],dist:['Distortion','fuzz'],dly:['Delay','echoes'],bright:['Brighter EQ','highs up'],dark:['Darker EQ','highs down'],comp:['Compression','squashed'],up:['Louder','level only'],width:['Wider','more to the sides']},z=L.s;
+    const needLive=!L.fx.includes('width'),s=needLive?src(['drums',hits2(),'part','mix'],4000,1):'band',t0=s==='band'?stemsOf(v,sr):null,pic=L.fx.includes('width')&&D.hp.stereo?wideOf(t0,sr):null,base=pic?fxWidth(pic,60):loopOf(s,v,sr);q.src=s;q.a=base;
+    const each=(x,fn)=>{const o=asCh2(x).map(fn);return o.length===1?o[0]:o},shelf=(x,g)=>level(each(x,c=>fxBell(fxBell(c,sr,5000,g,.5),sr,10000,g*.7,.6)),x,sr);
+    const monoOf=x=>{const c=asCh2(x);return c.length===1?c[0]:c[0].map((a,i)=>(a+c[1][i])/2)},wetTo=(x,g)=>{const c=asCh2(x),w=fxVerb(monoOf(x),sr,2);return level(w.map((y,j)=>{const d=c[j]||c[0];return y.map((a,i)=>d[i]+a*g)}),x,sr)};
+    const fx={none:x=>x,rev:x=>wetTo(x,.25+.45*z),dist:x=>level(each(x,c=>fxDist(c,sr,'soft',6+14*z)),x,sr),dly:x=>level(each(x,c=>fxEcho(c,sr,.24,.15+.45*z,.4)),x,sr),bright:x=>shelf(x,2.5+6*z),dark:x=>shelf(x,-3-9*z),comp:x=>level(each(x,c=>fxComp(c,sr,4+12*z,.3,90,1.5)),x,sr),up:x=>each(x,c=>gainBy(c,db(1+3*z))),width:()=>fxWidth(pic,60+130*z)};
+    if(L.pair){const ok=(a,b)=>!(a==='bright'&&b==='dark'),all=[];fl.forEach((a,i)=>fl.slice(i+1).forEach(b=>{if(ok(a,b))all.push(a+'+'+b)}));const c=fresh(all),wrong=all.filter(x=>x!==c).sort(()=>Math.random()-.5).slice(0,5),set=[c,...wrong].sort();
+      q.render=id=>{const[a,b]=id.split('+');const o=['dist','bright','dark','dly','rev'];return[a,b].sort((m,w)=>o.indexOf(m)-o.indexOf(w)).reduce((x,e)=>fx[e](x),base)};q.answer=c;const nm2=id=>id.split('+').map(x=>n[x][0].replace(' EQ','')).join(' + ');q.choices=set.map(id=>({id,l:nm2(id),s:''}));q.instr='Which two effects were added?';q.reveal=ok=>ans(ok,nm2(c).toLowerCase())}
+    else{const c=fresh(fl);q.render=id=>fx[id](base);q.answer=c;q.choices=fl.map(id=>({id,l:n[id][0],s:n[id][1]}));q.instr='What changed?';q.reveal=ok=>ans(ok,n[c][0].toLowerCase().replace('eq','EQ'))}
+  }
+  if(K==='tone'){
     const f=L.slide?any(70,9000):fresh(list(L.f).filter(x=>!L.guide||x!==1000));q.src='tone';q.a=fxTone(sr,1000);
     q.la=L.guide?'1 kHz guide':null;q.lb='Mystery tone';q.render=id=>fxTone(sr,+id);q.answer=String(f);
     if(!L.slide)q.choices=list(L.f).map(x=>({id:String(x),l:fHz(x),s:near(x)}));
     q.instr='What frequency is this?';q.sub=L.guide?'Compare it with the 1 kHz guide.':'A plain tone, with nothing to compare it to.';
     q.reveal=ok=>ans(ok,(L.slide?fRead(f):fHz(f))+', '+near(f));
   }
-  if(k==='vol'){
+  if(K==='vol'){
     const g=fresh(L.set),two=L.set.length===2,s=src(['drums','bass','part','part','band','mix','mix']);q.a=loopOf(s,v,sr);q.src=s;
     q.render=id=>gainBy(q.a,db(+id));q.answer=String(g);
     q.choices=L.set.map(x=>({id:String(x),l:x===0?'No change':x>0?'Louder':'Quieter',s:x===0?'the same':Math.abs(x)+' dB'}));
     q.instr=two?'Louder or quieter?':L.set.includes(0)?'Did it change?':'How much did it change?';
     q.reveal=ok=>ans(ok,g===0?'no change':Math.abs(g)+' dB '+(g>0?'louder':'quieter'));
   }
-  if(k==='bal'){
+  if(K==='bal'){
     const st=stemsOf(v,sr),names=Object.keys(st),w=fresh(names),g=pick(L.g);q.src='band';q.a=sumStems(st);
     q.render=id=>sumStems(st,id,db(g));q.answer=w;
     q.choices=names.map(n=>({id:n,l:SRC[n],s:''}));
     q.instr=L.g.length>1?'Which instrument moved?':'Which instrument got louder?';
     q.reveal=ok=>ans(ok,SRC[w].toLowerCase()+', '+Math.abs(g)+' dB '+(g>0?'louder':'quieter'));
   }
-  if(k==='freq'){
+  if(K==='freq'){
     const f=L.slide?any(70,9000):fresh(list(L.f)),g=pick(L.g),s=src(['drums','part','part','band','mix','mix'],f);q.a=loopOf(s,v,sr);q.src=s;
     q.render=id=>fxBell(q.a,sr,+id,g,L.q);q.answer=String(f);
     if(!L.slide)q.choices=list(L.f).map(x=>({id:String(x),l:fHz(x),s:fWord(x)}));
     q.instr=L.g.length>1?'Which range changed?':L.slide?'Where is the boost?':g>0?'Which range got louder?':'Which range got quieter?';
     q.reveal=ok=>ans(ok,(L.slide?fRead(f):fHz(f))+(g>0?' boosted':' cut'));
   }
-  if(k==='reso'){
+  if(K==='reso'){
     const f=L.slide?any(160,7500):fresh(list(L.f)),s=src(L.src,f);q.a=loopOf(s,v,sr);q.src=s;
     q.render=id=>fxRing(q.a,sr,+id,L.r);q.answer=String(f);
     if(!L.slide)q.choices=list(L.f).map(x=>({id:String(x),l:fHz(x),s:near(x)}));
@@ -1154,9 +1215,7 @@ function makeEngQ(k){
     q.reveal=ok=>ans(ok,'ringing at '+(L.slide?fRead(f):fHz(f)));
   }
   const two=a=>a.length===2;
-  // one or two parts including the drums, where a compressor's timing is easiest to hear
-  const hits2=()=>{const p=LB[v]?Object.keys(LB[v]).filter(x=>x!=='drums'):[];return Math.random()<.5||!p.length?'drums':'drums+'+pick(p)};
-  if(k==='comp'){
+  if(K==='comp'){
     const g=fresh(L.g),s=src(two(L.g)?['drums',hits2(),'mix','band']:[hits2()]); // amounts are only told apart on sparse sounds
     q.a=loopOf(s,v,sr);q.src=s;
     const nmG=x=>!x?'None':two(L.g)?'Compressed':x>=15?'Heavy':x>=7?'Medium':'Light';
@@ -1164,7 +1223,7 @@ function makeEngQ(k){
     q.instr=two(L.g)?'Is it compressed?':'How much compression?';q.sub='Listen to how far the hits stand out. Overall loudness is matched.';
     q.reveal=ok=>ans(ok,g?g+' dB of compression':'no compression');
   }
-  if(k==='atk'){
+  if(K==='atk'){
     const s=src([hits2()]);q.a=loopOf(s,v,sr);q.src=s;const ms=x=>x+' ms';
     if(L.both){const o={ff:['Fast, fast','small and pumping',1,50],fs:['Fast, slow','small and flat',1,800],sf:['Slow, fast','punchy, and it breathes',50,50],ss:['Slow, slow','punchy and steady',50,800]},c=fresh(Object.keys(o));
       q.render=id=>fxComp(q.a,sr,16,o[id][2],o[id][3]);q.answer=c;q.choices=Object.entries(o).map(([id,x])=>({id,l:x[0],s:x[1]}));q.instr='Which attack, which release?';q.sub='Attack is named first. After is compressed.';q.reveal=ok=>ans(ok,'attack '+ms(o[c][2])+', release '+ms(o[c][3]))}
@@ -1172,33 +1231,33 @@ function makeEngQ(k){
       q.render=id=>at?fxComp(q.a,sr,16,+id,120):fxComp(q.a,sr,16,3,+id);q.answer=String(x);q.choices=set.map((t,i)=>({id:String(t),l:ms(t),s:at?(i===0?'fast, the snap goes':i===set.length-1?'slow, the snap stays':'in between'):(i===0?'fast, it pumps':i===set.length-1?'slow, it stays down':'in between')}));
       q.instr=at?'How fast is the attack?':'How fast is the release?';q.sub=at?'Listen to the front edge of each drum hit.':'Listen to what swells back between the hits.';q.reveal=ok=>ans(ok,(at?'attack ':'release ')+ms(x)+', '+w(set.indexOf(x),set.length))}
   }
-  if(k==='width'){
+  if(K==='width'){
     const w=fresh(L.w),pic=wideOf(stemsOf(v,sr),sr),nmW=x=>x===0?'Mono':x<100?'Narrower':'Wider';q.src='band';q.a=fxWidth(pic,100);
     q.render=id=>fxWidth(pic,+id);q.answer=String(w);q.choices=L.w.map(x=>({id:String(x),l:nmW(x),s:x===0?'all in the middle':x+'% width'}));
     q.instr='Narrower or wider?';q.sub='Listen to the far left and far right edges.';q.reveal=ok=>ans(ok,w===0?'mono':w+'% width');
   }
-  if(k==='rev'){
+  if(K==='rev'){
     const s=src(['drums','drums','part','part','mix'],0,1),x=loopOf(s,v,sr);q.src=s;
     if(L.t){const t=fresh(L.t),rn=y=>y<=.4?'Small room':y<1?'Studio':y<2?'Big room':y<2.6?'Hall':L.t.length>3?'Cathedral':'Big hall';q.a=x;
       q.render=id=>level(addWet(x,fxVerb(x,sr,+id),.5),x,sr);q.answer=String(t);q.choices=L.t.map(y=>({id:String(y),l:rn(y),s:y+' seconds'}));q.instr='How big is the space?';q.sub='Listen to how long the sound hangs on.';q.reveal=ok=>ans(ok,rn(t).toLowerCase()+', '+t+' s')}
     else{const m=pick(L.m),t=pick([.8,1.4,2.2]),wet=fxVerb(x,sr,t),mk=d=>level(addWet(x,wet,db(-10+d)),x,sr);q.a=mk(0);
       q.render=id=>mk(+id);q.answer=String(m);q.choices=L.m.map(y=>({id:String(y),l:y<0?'Less reverb':'More reverb',s:Math.abs(y)+' dB'}));q.instr='More or less reverb?';q.sub='More pushes the sound further away.';q.reveal=ok=>ans(ok,Math.abs(m)+' dB '+(m<0?'less':'more'))}
   }
-  if(k==='dly'){
+  if(K==='dly'){
     const s=src(['drums','part','part'],0,1),x=q.a=loopOf(s,v,sr),N=x.length;q.src=s;
     const beat=N/sr/(typeof v==='string'&&s!=='noise'?8:4),bn={.25:['Sixteenth','4 per beat'],.5:['Eighth','2 per beat'],.75:['Dotted eighth','3 sixteenths'],1:['Quarter','1 per beat']},set=L.t||L.b,t=fresh(set);
     q.render=id=>level(fxEcho(x,sr,L.t?+id/1000:+id*beat,.6,.45),x,sr);q.answer=String(t);
     q.choices=set.map(y=>L.t?{id:String(y),l:y+' ms',s:y<70?'thick, doubled':y<160?'slapback':y<300?'short echo':'long echo'}:{id:String(y),l:bn[y][0],s:bn[y][1]});
     q.instr=L.t?'How long is the delay?':'Which note length is the echo?';q.sub='Listen to the gap between a hit and its echo.';q.reveal=ok=>ans(ok,L.t?t+' ms':bn[t][0].toLowerCase()+' note, '+Math.round(t*beat*1000)+' ms');
   }
-  if(k==='dist'){
+  if(K==='dist'){
     const s=src(['drums','bass','part','part','mix']);q.a=loopOf(s,v,sr);q.src=s;
     if(L.ty){const tn={soft:['Soft saturation','warm, like tape'],hard:['Hard clipping','harsh, buzzy'],bits:['Bit crushing','gritty, hissy tails'],rate:['Low sample rate','metallic, lo-fi'],fold:['Wave folding','hollow, synth-like']},t=fresh(L.ty);
       q.render=id=>fxDist(q.a,sr,id,id==='soft'?16:20);q.answer=t;q.choices=L.ty.map(y=>({id:y,l:tn[y][0],s:tn[y][1]}));q.instr='What kind of distortion?';q.reveal=ok=>ans(ok,tn[t][0].toLowerCase())}
     else{const d=fresh(L.d);q.render=id=>fxDist(q.a,sr,'soft',+id);q.answer=String(d);
       q.choices=L.d.map(y=>({id:String(y),l:!y?'Clean':two(L.d)?'Driven':y<10?'Light':y<20?'Medium':'Heavy',s:!y?'the same':y+' dB of drive'}));q.instr=two(L.d)?'Is it distorted?':'How much distortion?';q.sub='Overall loudness is matched. Listen for fuzz and extra brightness.';q.reveal=ok=>ans(ok,d?d+' dB of drive':'clean')}
   }
-  if(k==='pan'){
+  if(K==='pan'){
     const s=src(['drums','part','part','part']),m=loopOf(s,v,sr);q.src=s;
     if(L.move){
       const at=Math.round(Math.random()*80-40),d=pick([-1,1]);q.a=fxPan(m,at);q.render=id=>fxPan(m,at+id*L.move);q.answer=String(d);
@@ -1211,7 +1270,7 @@ function makeEngQ(k){
     }
   }
   if(k!=='tone'){const nmv=q.src==='noise'?'':songName(v);q.sub=(nmv?nmv+', ':'')+(nmv?srcName(q.src).toLowerCase():srcName(q.src))+'. '+(q.sub||'Flip between Before and After.')}
-  q.b=q.render(q.answer);
+  q.b=q.ab?q.render('b'):q.render(q.answer);
   if(k!=='tone'&&songName(v))q.vote={key:vSong(v),n:songName(v),part:srcName(q.src).toLowerCase()};
   return q;
 }
@@ -1345,7 +1404,7 @@ function askAb(w){const q=D.q;clearTimeout(D.abT);if(!q.la)w='b';playPair(q.a,q.
 function pickAb(w){if(!D||!D.q)return;clearTimeout(D.abT);if(D.locked&&D.aud){D.aud=false;markCur(null);askAb(w);return}if(PL){hear(w);abUi()}else askAb(w)}
 function markCur(id){$('choices').querySelectorAll('button').forEach(b=>b.classList.toggle('cur',b.dataset.id===id))}
 // after answering, tapping any choice plays what that one would have sounded like
-function audition(id){const q=D.q;if(q.slide){clearTimeout(D.abT);D.aud=true;playPair(q.a,q.render(id),'b');abUi();return}clearTimeout(D.abT);D.aud=id!==q.answer;playPair(q.a,id===q.answer?q.b:q.render(id),'b');markCur(id);abUi();
+function audition(id){const q=D.q;if(q.ab){clearTimeout(D.abT);playPair(q.a,q.b,id);markCur(id);abUi();$('sub').textContent='Playing '+id.toUpperCase()+(id===q.answer?', the right answer.':', for comparison.');return}if(q.slide){clearTimeout(D.abT);D.aud=true;playPair(q.a,q.render(id),'b');abUi();return}clearTimeout(D.abT);D.aud=id!==q.answer;playPair(q.a,id===q.answer?q.b:q.render(id),'b');markCur(id);abUi();
   const c=q.choices.find(c=>c.id===id);if(!c)return;$('sub').textContent='Playing '+(q.line?c.al:q.k==='vol'?(id==='0'?'no change':c.s+' '+c.l.toLowerCase()):c.l)+(id===q.answer?', the right answer.':', for comparison.')}
 function newQ(){
   const tr=activeTracks();
@@ -1362,7 +1421,7 @@ function newQ(){
   const q=D.q;
   $('result').textContent='';$('result').className='result';$('heard').textContent='';clearKb();
   $('instr').textContent=q.instr;$('sub').textContent=q.sub;
-  $('lvlName').textContent=TRACKS[k].short+' · level '+(S.lv[k]+1)+': '+lvlOf(k).n;
+  $('lvlName').textContent=TRACKS[k].short+' · level '+(S.lv[k]+1)+': '+(q.form||lvlOf(k).n);
   const isAb=q.kind==='ab',ch=q.kind==='choice'||isAb;
   $('ab').hidden=!isAb||!q.la&&!!(q.pad||TRACKS[k].rhy);$('ends').hidden=!q.line;$('slide').hidden=!q.slide;
   if(isAb){const[x,y]=$('ab').children;x.hidden=!q.la;x.textContent=q.la||'';y.textContent=q.lb;$('ab').className='ab'+(q.la?'':' one')}
