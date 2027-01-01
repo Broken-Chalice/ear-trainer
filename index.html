@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ear trainer</title>
-<meta name="claude:search" content="A phone ear-training app for musicians and sound engineers. It plays a note or an interval, and you answer by playing it on your piano, singing it, or tapping a keyboard on screen; the microphone checks your answer. Musician drills cover finding notes, singing and naming intervals, chord types, chord changes such as I-IV-V and ii-V-I, and scales, played on piano, guitar, voice, choir, electric piano or strings. Engineer drills cover naming tones by frequency, boosts and cuts, resonances, volume differences, instrument balance and panning. Rhythm drills cover time signatures, tapping a rhythm back and finding the pulse, and Shuffle mixes everything at random. All run in timed 5, 15 or 25 minute sessions with levels that move up as you improve, a score at the end and a simple progress page.">
+<meta name="claude:search" content="A phone ear-training app for musicians and sound engineers. It plays a note or an interval, and you answer by playing it on your piano, singing it, or tapping a keyboard on screen; the microphone checks your answer. Musician drills cover finding notes, singing and naming intervals, chord types, chord changes such as I-IV-V and ii-V-I, scales, and reading notes and chords on treble, bass, alto and tenor clefs, played on piano, guitar, voice, choir, electric piano or strings. Engineer drills cover naming tones by frequency, boosts and cuts, resonances, volume differences, instrument balance and panning. Rhythm drills cover time signatures, tapping a rhythm back and finding the pulse, and Shuffle mixes everything at random. All run in timed 5, 15 or 25 minute sessions with levels that move up as you improve, a score at the end and a simple progress page.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ear trainer">
@@ -70,6 +70,8 @@ main{flex:1;padding:20px 20px calc(env(safe-area-inset-bottom) + 24px);max-width
 .kb .k.ok{background:var(--good);color:#fff}
 .kb .k.ref{box-shadow:inset 0 -10px 0 #9db0ff}
 .kb .k.dim{opacity:.35}
+.staff{background:#fff;color:#000;border-radius:14px;padding:4px 6px;min-height:80px;display:flex;align-items:center;justify-content:center;font-size:15px}.staff svg{width:100%;height:auto;display:block}
+.choices:has(>button:nth-child(7)){grid-template-columns:repeat(3,minmax(0,1fr))}
 .choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .choices button{border:2px solid var(--line);border-radius:12px;padding:8px;font-weight:600;line-height:1.2}
 .choices button small{display:block;font-weight:400;font-size:12px;color:var(--soft)}
@@ -176,6 +178,7 @@ main{flex:1;padding:20px 20px calc(env(safe-area-inset-bottom) + 24px);max-width
   <main>
     <div class="lvl"><span id="lvlName"></span><span id="tally">0 / 0</span></div>
     <div class="prompt"><h2 id="instr">Listen…</h2><p id="sub"></p><p class="note" id="sndTag"></p></div>
+    <div class="staff" id="staff" hidden></div>
     <div class="result" id="result"></div>
     <div class="kb" id="kb"></div>
     <div class="ab" id="ab" hidden><button data-ab="a">Before</button><button data-ab="b">After</button></div>
@@ -289,6 +292,83 @@ const rnLabel=p=>p.split(' ').join(' – ');
 const rnNums=p=>p.split(' ').map(c=>RNUM[c.replace(/maj7|7/,'')]).join(' – ');
 // close voicing near the key note, with the chord root in the bass
 function vlead(key,iv){const lo=key+2;return [key+(iv[0]%12)-12,...iv.map(i=>lo+(((key+i-lo)%12)+12)%12)]}
+// ---------- notation (reading notes and chords on the staff) ----------
+const LET=['C','D','E','F','G','A','B'],NAT=[0,2,4,5,7,9,11],ACC={'-2':'bb','-1':'b','0':'','1':'#','2':'##'},ACCS={'-2':'𝄫','-1':'♭','0':'','1':'♯','2':'𝄪'};
+const BOTTOM={treble:[2,4],bass:[4,2],alto:[3,3],tenor:[1,3]}; // bottom staff line: [letter index, octave]
+const CLEFN={treble:'treble',bass:'bass',alto:'alto',tenor:'tenor'};
+const spell=n=>LET[n.l]+ACCS[n.a];
+const midiOf=n=>12*(n.o+1)+NAT[n.l]+n.a;
+const NOTE17=['C','C♯','D♭','D','D♯','E♭','E','F','F♯','G♭','G','G♯','A♭','A','A♯','B♭','B'];
+function noteAt(clef,pos){const [l,o]=BOTTOM[clef],d=l+pos+70;return {l:d%7,o:o+Math.floor(d/7)-10,a:0}}
+// chord shapes: [semitones, letter steps] above the root
+const T3=[[0,0],[4,2],[7,4]],t3=[[0,0],[3,2],[7,4]],T3d=[[0,0],[3,2],[6,4]],T3a=[[0,0],[4,2],[8,4]];
+const SHAPES={maj:{s:'',t:T3},min:{s:'m',t:t3},dim:{s:'dim',t:T3d},aug:{s:'aug',t:T3a},
+ maj7:{s:'maj7',t:[...T3,[11,6]]},dom7:{s:'7',t:[...T3,[10,6]]},min7:{s:'m7',t:[...t3,[10,6]]},hdim:{s:'m7♭5',t:[...T3d,[10,6]]},dim7:{s:'dim7',t:[...T3d,[9,6]]},
+ add9:{s:'add9',t:[...T3,[14,8]]},maj9:{s:'maj9',t:[...T3,[11,6],[14,8]]},dom9:{s:'9',t:[...T3,[10,6],[14,8]]},min9:{s:'m9',t:[...t3,[10,6],[14,8]]},
+ min11:{s:'m11',t:[...t3,[10,6],[14,8],[17,10]]},dom13:{s:'13',t:[...T3,[10,6],[14,8],[21,12]]},maj13:{s:'maj13',t:[...T3,[11,6],[14,8],[21,12]]}};
+const ROOTS1=[[0,0],[1,0],[2,0],[3,0],[4,0],[5,0],[6,-1],[2,-1]],ROOTS2=[...ROOTS1,[5,-1],[1,-1],[6,0],[3,1]]; // [letter, accidental]
+function chordNotes(r,a,shape,oct){
+  return SHAPES[shape].t.map(([s,st])=>{const li=(r+st)%7,up=Math.floor((r+st)/7);return {l:li,o:oct+up,a:NAT[r]+a+s-(NAT[li]+12*up)}});
+}
+const chordName=(r,a,shape,bass)=>LET[r]+ACCS[a]+SHAPES[shape].s+(bass?'/'+spell(bass):'');
+const pcOf=n=>((NAT[n.l]+n.a)%12+12)%12;
+function sightQ(L){
+  const [r,a]=pick(L.roots),shape=pick(L.q),oct=r>=5?3:4;
+  let up=chordNotes(r,a,shape,oct),bass=null,inv=0;
+  if(L.inv){inv=Math.floor(Math.random()*(L.grand?up.length:3));}
+  if(L.grand){const b=up[inv]||up[0];bass={l:b.l,a:b.a,o:b.l>=4?2:3};if(b.l<2)bass.o=3}
+  else if(inv){for(let i=0;i<inv;i++){const n=up.shift();up.push({...n,o:n.o+1})}}
+  const bassNote=L.grand?bass:up[0],slash=inv?bassNote:null,name=chordName(r,a,shape,slash);
+  const sig=(notes,b)=>[...new Set(notes.map(pcOf))].sort((x,y)=>x-y).join(',')+'|'+pcOf(b);
+  const mySig=sig(up,bassNote),opts=new Map([[name,1]]),pool=[];
+  L.q.forEach(sh=>{if(sh!==shape)pool.push([r,a,sh])});
+  L.roots.forEach(([r2,a2])=>{if(r2!==r||a2!==a)pool.push([r2,a2,shape])});
+  for(let tries=0;opts.size<4&&tries<60;tries++){
+    const [r2,a2,sh]=pick(pool),n2=chordNotes(r2,a2,sh,4),b2=slash?n2[Math.min(inv,n2.length-1)]:n2[0];
+    if(sig(n2,b2)===mySig)continue;
+    opts.set(chordName(r2,a2,sh,slash?b2:null),1);
+  }
+  const choices=[...opts.keys()].sort(()=>Math.random()-.5).map(n=>({id:n,l:n,s:''}));
+  const all=(L.grand?[bass]:[]).concat(up);
+  return {kind:'choice',answer:name,look:{grand:!!L.grand,up,bass},steps:[all.map(midiOf)],gap:1,dur:1.6,choices,
+    instr:'Name this chord',sub:L.grand?'Lowest note on the bass staff.':'Read it from the bottom up.',
+    reveal:ok=>(ok?'Yes! ':'It was ')+name,hint:'Notes: '+all.map(spell).join(' ')};
+}
+function readQ(L){
+  const clef=pick(L.clefs);let n;
+  do{n=noteAt(clef,L.lo+Math.floor(Math.random()*(L.hi-L.lo+1)))}while(D.prevRead&&D.prevRead===clef+n.l+n.o&&Math.random()<.8);
+  D.prevRead=clef+n.l+n.o;
+  if(L.acc&&Math.random()<.45)n.a=Math.random()<.5?1:-1;
+  const nm2=spell(n),ch=L.acc?NOTE17:LET;
+  return {kind:'choice',answer:L.acc?nm2:LET[n.l],look:{clef,up:[n]},steps:[midiOf(n)],gap:1,dur:1.3,
+    choices:ch.map(c=>({id:c,l:c,s:''})),instr:'Name this note',sub:'On the '+clef+' clef.',
+    reveal:ok=>(ok?'Yes! ':'It was ')+nm2+' ('+nm2+n.o+')',hint:clef==='treble'?'Treble lines, bottom up: E G B D F.':clef==='bass'?'Bass lines, bottom up: G B D F A.':clef==='alto'?'Alto clef: the middle line is middle C.':'Tenor clef: the second line from the top is middle C.'};
+}
+// staff drawing, using VexFlow (loaded only when needed)
+const VF_URL='https://cdn.jsdelivr.net/npm/vexflow@4.2.5/build/cjs/vexflow-bravura.js';
+let vfP=null;
+const loadVF=()=>vfP||(vfP=window.Vex?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src=VF_URL;s.onload=ok;s.onerror=()=>{vfP=null;no()};document.head.appendChild(s)}));
+const vfKey=n=>LET[n.l].toLowerCase()+ACC[n.a]+'/'+n.o;
+async function drawStaff(look){
+  const el=$('staff');el.textContent='Loading the music…';
+  try{await loadVF()}catch(e){el.textContent='Couldn\'t load the music notation. Check your connection and tap Play again.';return}
+  if(!D||!D.q||D.q.look!==look)return;
+  el.textContent='';
+  const F=Vex.Flow,W=250,H=look.grand?230:150,r=new F.Renderer(el,F.Renderer.Backends.SVG);r.resize(W,H);
+  const c=r.getContext(),svg=el.querySelector('svg');svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.removeAttribute('width');svg.removeAttribute('height');
+  const put=(clef,y,notes)=>{
+    const st=new F.Stave(10,y,W-20);st.addClef(clef);st.setContext(c).draw();
+    let tick;
+    if(notes.length){const sn=new F.StaveNote({clef,keys:notes.map(vfKey),duration:'w',align_center:true});
+      notes.forEach((n,i)=>{if(n.a)sn.addModifier(new F.Accidental(ACC[n.a]),i)});tick=sn}
+    else tick=new F.GhostNote({duration:'w'});
+    const v=new F.Voice({num_beats:4,beat_value:4}).addTickables([tick]);new F.Formatter().joinVoices([v]).format([v],W-120);v.draw(c,st);
+    return st;
+  };
+  if(look.grand){const a=put('treble',10,look.up),b=put('bass',110,[look.bass]);
+    new F.StaveConnector(a,b).setType('brace').setContext(c).draw();new F.StaveConnector(a,b).setType('singleLeft').setContext(c).draw()}
+  else put(look.clef||'treble',20,look.up);
+}
 const TRACKS={
  notes:{name:'Find the note',short:'Notes',sub:'find it',levels:[
    {n:'C D E F G',pool:[60,62,64,65,67]},{n:'All white keys',pool:[60,62,64,65,67,69,71]},{n:'All 12 notes',pool:[60,61,62,63,64,65,66,67,68,69,70,71]}]},
@@ -303,6 +383,15 @@ const TRACKS={
    {n:'Pop progressions',q:['I V vi IV','I vi IV V','I IV V I','vi IV I V']},
    {n:'Jazz: ii–V–I and friends',q:['ii7 V7 Imaj7','Imaj7 vi7 ii7 V7','iii7 vi7 ii7 V7','IVmaj7 V7 iii7 vi7']},
    {n:'Minor key',q:['i iv v','i VI VII','i iv V','i VII VI V']}]},
+ read:{name:'Read the note',short:'Read notes',sub:'on the staff',levels:[
+   {n:'Treble clef',clefs:['treble'],lo:0,hi:8},{n:'Bass clef',clefs:['bass'],lo:0,hi:8},{n:'Treble and bass, ledger lines',clefs:['treble','bass'],lo:-3,hi:11},
+   {n:'Alto clef',clefs:['alto'],lo:-1,hi:9},{n:'Tenor clef',clefs:['tenor'],lo:-1,hi:9},{n:'All four clefs',clefs:['treble','bass','alto','tenor'],lo:-4,hi:12},
+   {n:'All four, with sharps and flats',clefs:['treble','bass','alto','tenor'],lo:-2,hi:10,acc:true}]},
+ sight:{name:'Name the chord on the page',short:'Sight chords',sub:'read a chord',levels:[
+   {n:'Major or minor triads',q:['maj','min'],roots:ROOTS1},{n:'+ diminished, augmented',q:['maj','min','dim','aug'],roots:ROOTS1},
+   {n:'Triads in inversion',q:['maj','min'],roots:ROOTS1,inv:true},{n:'Seventh chords',q:['maj7','dom7','min7','hdim','dim7'],roots:ROOTS2},
+   {n:'Sevenths over a bass note',q:['maj7','dom7','min7','hdim','dim7'],roots:ROOTS2,grand:true,inv:true},
+   {n:'Big chords: 9ths, 11ths, 13ths',q:['add9','maj9','dom9','min9','min11','dom13','maj13'],roots:ROOTS2,grand:true}]},
  scales:{name:'Name the scale',short:'Scales',sub:'what type',levels:[
    {n:'Major or minor',q:['major','minor']},{n:'+ harmonic minor, pentatonic, blues',q:['major','minor','harm','pent','blues']},
    {n:'+ modes',q:['major','minor','harm','pent','blues','dorian','mixo','lydian','phryg']}]}};
@@ -725,6 +814,8 @@ function makeQ(k){
       instr:'What kind of chord?',sub:'Played together, then one note at a time.',
       reveal:ok=>(ok?'Yes! ':'It was ')+CHORDS[id].n+' ('+nm(root)+(inv?', inversion '+inv:'')+')',hint:'Sounds '+CHORDS[id].h+'.'};
   }
+  if(k==='read')return {k,...readQ(L)};
+  if(k==='sight')return {k,...sightQ(L)};
   if(k==='progs'){
     const id=pick(L.q),key=pick([55,57,58,60,62]),minor=/^i( |$)/.test(id),home=vlead(key,minor?RN.i:RN.I);
     return {k,kind:'choice',answer:id,steps:[home,[],...id.split(' ').map(c=>vlead(key,RN[c]))],gap:.9,dur:1.1,
@@ -910,9 +1001,11 @@ function newQ(){
 }
 function ask(){
   const q=D.q;let ms;
-  if(q.kind==='ab'){$('sndTag').textContent='';return askAb()}
+  if(q.kind==='ab'){$('sndTag').textContent='';$('staff').hidden=true;return askAb()}
   if(!q.snd){q.snd=S.snd==='mix'||S.side==='both'?pick(SNDS.filter(x=>x!==D.lastSnd)):S.snd;q.vow=pick(Object.keys(VOWELS))}
   D.lastSnd=curSnd=q.snd;vowelNow=q.vow;
+  $('staff').hidden=!q.look;
+  if(q.look&&(!q.shown||!$('staff').querySelector('svg'))){const first=!q.shown;q.shown=1;drawStaff(q.look);if(first){$('sndTag').textContent='';$('listenTxt').textContent='';return}}
   if(q.firstGap){ // chord: block chord, pause, then arpeggio
     playSteps([q.steps[0]],1,1.4);const a=q.steps.slice(1);
     setTimeout(()=>{if(D&&D.q===q)playSteps(a,q.gap,1.1)},1200);
