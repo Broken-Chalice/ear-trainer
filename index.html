@@ -87,6 +87,7 @@ main{flex:1;padding:20px 20px calc(env(safe-area-inset-bottom) + 24px);max-width
 .choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .choices button{border:2px solid var(--line);border-radius:12px;padding:8px;font-weight:600;line-height:1.2}
 .choices button small{display:block;font-weight:400;font-size:12px;color:var(--soft)}
+.choices button.ok small,.choices button.no small{color:#fff}
 .choices button.ok{background:var(--good);border-color:var(--good);color:#fff}
 .choices button.no{background:var(--bad);border-color:var(--bad);color:#fff}
 .actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
@@ -593,7 +594,10 @@ const ENG={
    {n:'Clean or driven hard',d:[0,24]},{n:'None, medium or heavy',d:[0,12,26]},{n:'Which kind? 3 types',ty:['soft','hard','bits']},{n:'None, light, medium or heavy',d:[0,7,14,26]},{n:'Which kind? 5 types',ty:['soft','hard','bits','rate','fold']},{n:'Clean or a touch of drive',d:[0,6]}]},
  what:{name:'What changed?',short:'What changed',sub:'name the effect',eng:true,new:true,levels:[
    {n:'3 clear effects',fx:['rev','dist','dly'],s:1},{n:'5 clear effects',fx:['rev','dist','dly','bright','comp'],s:1},{n:'8 effects',fx:['rev','dist','dly','bright','dark','comp','up','width'],s:1},
-   {n:'8 effects, subtle',fx:['rev','dist','dly','bright','dark','comp','up','width'],s:.5},{n:'Two effects at once',fx:['rev','dist','dly','bright','dark'],s:1,pair:1},{n:'Subtle, or nothing at all',fx:['none','rev','dist','dly','bright','dark','comp','up'],s:.35}]}};
+   {n:'8 effects, subtle',fx:['rev','dist','dly','bright','dark','comp','up','width'],s:.5},{n:'Two effects at once',fx:['rev','dist','dly','bright','dark'],s:1,pair:1},{n:'Subtle, or nothing at all',fx:['none','rev','dist','dly','bright','dark','comp','up'],s:.35}]},
+ fix:{name:'Fix the mix',short:'Fix the mix',sub:'what would help?',eng:true,new:true,levels:[
+   {n:'One thing is too loud',t:['loud'],g:9},{n:'Too loud, clipping, muddy or harsh',t:['broad'],g:11},{n:'Two instruments competing',t:['mask'],g:11,o:2},{n:'Smaller clashes',t:['mask','broad'],g:7,o:3},
+   {n:'Making room for the kick',t:['low','low','mask'],g:8,o:3,d:16},{n:'Sidechain and sidechain EQ',t:['low4','low4','mask','broad'],g:6,o:3,d:12},{n:'Subtle: 4 dB clashes, light sidechain',t:['low4','mask'],g:4,o:3,d:7}]}};
 // other ways of asking, and the level (counted from 0) each one starts at; upper levels mix them in
 const FORMS={tone:{gap:3},freq:{who:3,four:4},reso:{who:2},bal:{swap:2},pan:{who:2},comp:{pair:2,loud:1},atk:{pair:2,four:3},width:{pair:2},rev:{pair:1,who:2,four:3},dly:{pair:1,who:2,four:3},dist:{pair:1,who:2}};
 const RHY={
@@ -811,6 +815,11 @@ function fxDist(x,sr,ty,d){if(!d)return x;const pk=peakOf(x),k=db(d)/pk,N=x.leng
   else if(ty==='bits')for(let i=0;i<N;i++)y[i]=Math.round(x[i]/pk*7)/7;
   else{const h=Math.round(sr/4000);for(let i=0;i<N;i++)y[i]=x[i-i%h]}
   return level(y,x,sr)}
+const lowpass=(sr,f)=>{const w=2*Math.PI*f/sr,al=Math.sin(w)/1.414,c=Math.cos(w),a0=1+al;return[(1-c)/2/a0,(1-c)/a0,(1-c)/2/a0,-2*c/a0,(1-al)/a0]};
+const highpass=(sr,f)=>{const w=2*Math.PI*f/sr,al=Math.sin(w)/1.414,c=Math.cos(w),a0=1+al;return[(1+c)/2/a0,-(1+c)/a0,(1+c)/2/a0,-2*c/a0,(1-al)/a0]};
+// turn x down by up to g dB whenever the kick hits; the kick is taken from the low end of the drums
+function fxDuck(x,drums,sr,g){const k=biquad(drums,lowpass(sr,110)),N=x.length,y=new Float32Array(N),top=peakOf(k)*.5,rel=Math.exp(-1/(.09*sr)),att=Math.exp(-1/(.003*sr));let e=0,c=0;
+  for(let p=0;p<2;p++)for(let i=0;i<N;i++){e=Math.max(Math.abs(k[(i+Math.round(sr*.004))%N]),e*rel);const t=Math.min(1,e/top);c=t+(c-t)*(t>c?att:0);if(p)y[i]=x[i]*Math.exp(-c*g*.11512925)}return y}
 // the whole song with one part put through an effect
 function oneThrough(st,who,fn){const rest=Object.keys(st).filter(k=>k!==who).map(k=>st[k]),c=asCh2(fn(st[who]));const o=c.map(w=>{const y=Float32Array.from(w);rest.forEach(x=>{for(let i=0;i<y.length;i++)y[i]+=x[i]});return y});return o.length===1?o[0]:o}
 // plain tones, evened out because ears hear deep and very high tones as quieter
@@ -1136,7 +1145,7 @@ function makeEngQ(k){
   const WHO=(fn,instr,done,ok)=>{ // one part of the song is treated
     const st=stemsOf(v,sr),names=Object.keys(st),top=Math.max(...names.map(n=>rmsOf(st[n]))),can=names.filter(n=>rmsOf(st[n])>top*.22&&(!ok||ok(n))),w=fresh(can.length?can:names);
     q.src='band';q.a=sumStems(st);q.render=id=>oneThrough(st,id,fn);q.answer=w;q.choices=names.map(n=>({id:n,l:srcName(n),s:''}));q.instr=instr;q.form='which instrument?';q.reveal=ok=>ans(ok,srcName(w).toLowerCase()+', '+done)};
-  const PICK=(o,instr)=>{const c=fresh(Object.keys(o));q.render=id=>o[id][2]();q.answer=c;q.choices=Object.entries(o).map(([id,x])=>({id,l:x[0],s:x[1]}));q.instr=instr;q.reveal=ok=>ans(ok,o[c][0].toLowerCase())};
+  const PICK=(o,instr)=>{const c=fresh(Object.keys(o));q.render=id=>o[id][2]();q.answer=c;q.choices=Object.entries(o).map(([id,x])=>({id,l:x[0],s:x[1]}));q.instr=instr;q.reveal=ok=>ans(ok,o[c][0].toLowerCase().replace(/\beq\b/,'EQ'))};
   if(form){
     const st=()=>stemsOf(v,sr);
     if(k==='tone'){const gaps=hard>.8?[.25,.5,.75,1]:hard>.5?[.5,1,1.5,2]:[.5,1,2,3],g=fresh(gaps),f=any(150,1100),n={.25:'Quarter octave',.5:'Half an octave',.75:'Three quarters',1:'1 octave',1.5:'1 and a half',2:'2 octaves',3:'3 octaves'};
@@ -1168,6 +1177,23 @@ function makeEngQ(k){
     if(k==='dist'){
       if(form==='who')WHO(x=>fxDist(x,sr,'soft',Math.round(mid(24,12))),'Which instrument is distorted?',Math.round(mid(24,12))+' dB of drive');
       else{const s=src(['drums','bass','part','mix']),x=loopOf(s,v,sr),[lo,hi]=hard>.7?[8,15]:hard>.3?[6,18]:[3,24];q.src=s;AB(fxDist(x,sr,'soft',hi),fxDist(x,sr,'soft',lo),hi+' dB of drive against '+lo,'Which is more distorted?')}}
+  }
+  if(K==='fix'){ // play a mix with a fault put into it, then ask for the move that takes the fault out
+    const st=stemsOf(v,sr),names=Object.keys(st),low=n=>srcName(n).toLowerCase(),parts=names.filter(n=>n!=='drums'&&n!=='bass'),eq=(n,f,g)=>({[n]:x=>fxBell(x,sr,f,g,1)}),gn=(n,g)=>({[n]:x=>gainBy(x,db(g))});
+    let t=pick(L.t);if(t.startsWith('low')&&!D.hp.bass||parts.length<2&&t==='mask')t='broad';q.src='band';
+    const pre={},mixIt=(moves,clip)=>{const o={};names.forEach(n=>{let x=st[n];if(pre[n])x=pre[n](x);if(moves&&moves[n])x=moves[n](x);o[n]=x});let y=sumStems(o);if(clip)y=y.map(a=>Math.max(-clip,Math.min(clip,a)));return y};
+    const ask=(o,right,why,clip)=>{const ids=Object.keys(o).sort(()=>Math.random()-.5);q.fix=true;q.la=null;q.lb='The mix';q.a=mixIt(null,clip);q.render=id=>mixIt(o[id][2],clip);q.answer=right;q.choices=ids.map(id=>({id,l:o[id][0],s:o[id][1]}));q.why=why;q.reveal=ok=>ok?'Yes! That fixes it':'Not that one'};
+    if(t==='loud'){const top=Math.max(...names.map(n=>rmsOf(st[n]))),w=fresh(names.filter(n=>rmsOf(st[n])>top*.2));const up=L.g+Math.max(0,Math.round(20*Math.log10(top/rmsOf(st[w]))*.6));pre[w]=x=>gainBy(x,db(up));
+      const o={};names.forEach(n=>o[n]=['Turn down',low(n)+', '+(n===w?up:L.g)+' dB',gn(n,-(n===w?up:L.g))]);Object.keys(o).forEach(n=>o[n]=[srcName(n),'turn it down',o[n][2]]);ask(o,w,srcName(w)+': '+up+' dB too loud.');q.instr='What needs turning down?';q.sub='One part is too loud for this mix.'}
+    if(t==='broad'){const b=parts.length?parts.slice(0,2):['keys'],g=L.g,all=(f,d)=>Object.assign({},...b.map(n=>eq(n,f,d))),bn=b.map(low).join(' and '),w=pick(parts.length?parts:names),c=fresh(['clip','mud','harsh','part']),lim=peakOf(sumStems(st)),cg=Math.max(8,g*.8);
+      if(c==='clip'){pre.bass=x=>gainBy(x,db(cg));pre.drums=x=>gainBy(x,db(cg))}if(c==='mud')b.concat('bass').forEach(n=>pre[n]=x=>fxBell(x,sr,280,g,.9));if(c==='harsh')b.forEach(n=>pre[n]=x=>fxBell(x,sr,3200,g,1));if(c==='part')pre[w]=x=>gainBy(x,db(g));
+      ask({clip:['Turn down bass and kick','stop the clipping',{bass:x=>gainBy(x,db(-cg)),drums:x=>gainBy(x,db(-cg))}],mud:['Cut 280 Hz','on '+[...b.map(low),'bass'].join(', ').replace(/, ([^,]*)$/,' and $1'),Object.assign({bass:x=>fxBell(x,sr,280,-g,.9)},...b.map(n=>({[n]:x=>fxBell(x,sr,280,-g,.9)})))],harsh:['Cut 3.2 kHz','on '+bn,all(3200,-g)],part:['Turn down '+low(w),g+' dB',gn(w,-g)]},c,
+        {clip:'Bass and kick were pushing the whole mix into clipping.',mud:'Too much was piling up around 280 Hz.',harsh:'There was too much around 3.2 kHz, which sounds harsh.',part:srcName(w)+': simply too loud.'}[c],c==='clip'?lim:0);q.instr='What would fix this mix?';q.sub='Listen for the main problem.'}
+    if(t==='mask'){const[x,y]=parts.slice().sort(()=>Math.random()-.5),F=[300,1000,3000].filter(f=>fits(x,v,sr,f)),f=fresh(F.length?F:[1000]),others=[300,1000,3000].filter(z=>z!==f).sort((a,b)=>Math.abs(Math.log(b/f))-Math.abs(Math.log(a/f))).slice(0,L.o-1),g=L.g;
+      pre[x]=z=>fxBell(z,sr,f,g,1);const o={};[f,...others].forEach(z=>[x,y].forEach(n=>o[n+z]=['Cut '+fHz(z),'on '+low(n)+', '+g+' dB',eq(n,z,-g)]));ask(o,x+f,srcName(x)+': '+g+' dB too much at '+fHz(f)+', covering the '+low(y)+'.');q.instr='What would clear this up?';q.sub=srcName(x<y?x:y)+' and '+low(x<y?y:x)+' are competing.'}
+    if(t.startsWith('low')){const d=L.d,bs=gainBy(st.bass,db(5)),rest={...st,bass:bs},m=fn=>()=>sumStems({...rest,bass:fn(bs)}),lp=x=>biquad(x,lowpass(sr,160)),split=x=>{const l=lp(x),k=fxDuck(l,st.drums,sr,d+4);return x.map((a,i)=>a-l[i]+k[i])};
+      q.a=sumStems(rest);const o={down:['Turned down','the whole time',m(x=>gainBy(x,db(-d*.5)))],thin:['Low cut','everything under 110 Hz',m(x=>biquad(x,highpass(sr,110)))],side:['Sidechained','dips with each kick',m(x=>fxDuck(x,st.drums,sr,d))]};if(t==='low4')o.seq=['Sidechain EQ','only its lows dip',m(split)];
+      PICK(o,'How was the bass moved out of the way?');q.sub='The bass was covering the kick. Flip between Before and After.'}
   }
   if(K==='what'){
     const fl=L.fx.filter(x=>x!=='width'||D.hp.stereo),n={none:['Nothing','exactly the same'],rev:['Reverb','more space'],dist:['Distortion','fuzz'],dly:['Delay','echoes'],bright:['Brighter EQ','highs up'],dark:['Darker EQ','highs down'],comp:['Compression','squashed'],up:['Louder','level only'],width:['Wider','more to the sides']},z=L.s;
@@ -1270,7 +1296,7 @@ function makeEngQ(k){
     }
   }
   if(k!=='tone'){const nmv=q.src==='noise'?'':songName(v);q.sub=(nmv?nmv+', ':'')+(nmv?srcName(q.src).toLowerCase():srcName(q.src))+'. '+(q.sub||'Flip between Before and After.')}
-  q.b=q.ab?q.render('b'):q.render(q.answer);
+  q.b=q.fix?q.a:q.ab?q.render('b'):q.render(q.answer);
   if(k!=='tone'&&songName(v))q.vote={key:vSong(v),n:songName(v),part:srcName(q.src).toLowerCase()};
   return q;
 }
@@ -1486,8 +1512,10 @@ function finishQ(ok){
     if(q.slide){const lo=D.hp.bass?50:250;$('slider').value=1000*Math.log(q.answer/lo)/Math.log(12000/lo);$('slideVal').textContent=fRead(+q.answer)}
     $('tally').textContent=D.first+' / '+D.asked+' first try';adapt(q.k);save();$('choices').classList.add('after');$('sub').textContent='Tap any answer to hear how it sounds.';$('slideGo').hidden=true;
     clearTimeout(D.abT);
-    if(q.pad&&ok||q.keep)stopLoopSound();else if(!PL||q.pad)askAb('b');else if(!ok)hear('b');abUi();
-    if(ok&&(SM||D.phase==='both'))D.auto=setTimeout(nextQ,q.pad?3600:3000); // keep a shuffle moving; any tap on the answers cancels this
+    if(q.fix){ // now let them compare the faulty mix with the right fix
+      q.la='Problem';q.lb='Fixed';q.b=q.render(q.answer);const[x,y]=$('ab').children;x.hidden=false;x.textContent=q.la;y.textContent=q.lb;$('ab').className='ab';$('sub').textContent=q.why+' Tap any answer to hear it.';askAb('b')}
+    else if(q.pad&&ok||q.keep)stopLoopSound();else if(!PL||q.pad)askAb('b');else if(!ok)hear('b');abUi();
+    if(ok&&(SM||D.phase==='both'))D.auto=setTimeout(nextQ,q.fix?7000:q.pad?3600:3000); // keep a shuffle moving; any tap on the answers cancels this
     return;
   }
   let wait=ok?2600:3400;$('reveal').textContent='Next';
