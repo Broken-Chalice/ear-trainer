@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ear trainer</title>
-<meta name="claude:search" content="A phone ear-training app for piano practice. It plays a note or an interval, and you answer by playing it on your piano, singing it, or tapping a keyboard on screen; the microphone checks your answer. Drills cover finding notes, singing and naming intervals, chord types and scales, in timed 5, 15 or 25 minute sessions with levels that move up as you improve, a score at the end and a simple progress page.">
+<meta name="claude:search" content="A phone ear-training app for piano practice. It plays a note or an interval, and you answer by playing it on your piano, singing it, or tapping a keyboard on screen; the microphone checks your answer. Drills cover finding notes, singing and naming intervals, chord types, chord changes such as I–IV–V and ii–V–I, and scales, played on piano, guitar, voice, choir, electric piano or strings, in timed 5, 15 or 25 minute sessions with levels that move up as you improve, a score at the end and a simple progress page.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ear trainer">
@@ -123,6 +123,8 @@ main{flex:1;padding:20px 20px calc(env(safe-area-inset-bottom) + 24px);max-width
     <div>
       <div class="label">What to practise</div>
       <div class="seg" id="typeSeg"></div>
+      <div class="label" style="margin-top:16px">Sound</div>
+      <div class="seg" id="sndSeg"></div>
     </div>
     <div class="warn" id="micWarn" hidden></div>
     <div>
@@ -141,7 +143,7 @@ main{flex:1;padding:20px 20px calc(env(safe-area-inset-bottom) + 24px);max-width
   </header>
   <main>
     <div class="lvl"><span id="lvlName"></span><span id="tally">0 / 0</span></div>
-    <div class="prompt"><h2 id="instr">Listen…</h2><p id="sub"></p></div>
+    <div class="prompt"><h2 id="instr">Listen…</h2><p id="sub"></p><p class="note" id="sndTag"></p></div>
     <div class="result" id="result"></div>
     <div class="kb" id="kb"></div>
     <div class="choices" id="choices" hidden></div>
@@ -205,6 +207,7 @@ if(!S.lv){ // convert the first version's single level
 }
 if(!S.rc)S.rc={};
 if(!S.type)S.type='mixed';
+if(!S.snd)S.snd='mix';
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 
 // ---------- music data ----------
@@ -224,6 +227,17 @@ const SCALES={major:{n:'Major',h:'do re mi',iv:[0,2,4,5,7,9,11,12]},minor:{n:'Na
  mixo:{n:'Mixolydian',h:'major with a flat 7th',iv:[0,2,4,5,7,9,10,12]},lydian:{n:'Lydian',h:'dreamy, raised 4th',iv:[0,2,4,6,7,9,11,12]},
  phryg:{n:'Phrygian',h:'Spanish, flat 2nd',iv:[0,1,3,5,7,8,10,12]}};
 const C7=['maj','min','dim','aug','dom7','maj7','min7'];
+// chord symbols inside a key: semitones above the key note
+const RN={I:[0,4,7],ii:[2,5,9],iii:[4,7,11],IV:[5,9,12],V:[7,11,14],vi:[9,12,16],
+ Imaj7:[0,4,7,11],ii7:[2,5,9,12],iii7:[4,7,11,14],IVmaj7:[5,9,12,16],V7:[7,11,14,17],vi7:[9,12,16,19],
+ i:[0,3,7],iv:[5,8,12],v:[7,10,14],VI:[8,12,15],VII:[10,14,17]};
+const RNUM={I:1,ii:2,iii:3,IV:4,V:5,vi:6,i:1,iv:4,v:5,VI:6,VII:7};
+const PNAME={'I V vi IV':'the pop anthem','I vi IV V':'50s doo-wop','I IV V I':'three-chord rock','vi IV I V':'the sad pop one','ii7 V7 Imaj7':'jazz ii–V–I',
+ 'Imaj7 vi7 ii7 V7':'jazz turnaround','i VII VI V':'Andalusian (flamenco)','i VI VII':'epic minor rock'};
+const rnLabel=p=>p.split(' ').join(' – ');
+const rnNums=p=>p.split(' ').map(c=>RNUM[c.replace(/maj7|7/,'')]).join(' – ');
+// close voicing near the key note, with the chord root in the bass
+function vlead(key,iv){const lo=key+2;return [key+(iv[0]%12)-12,...iv.map(i=>lo+(((key+i-lo)%12)+12)%12)]}
 const TRACKS={
  notes:{name:'Find the note',short:'Notes',sub:'find it',levels:[
    {n:'C D E F G',pool:[60,62,64,65,67]},{n:'All white keys',pool:[60,62,64,65,67,69,71]},{n:'All 12 notes',pool:[60,61,62,63,64,65,66,67,68,69,70,71]}]},
@@ -233,6 +247,11 @@ const TRACKS={
    {n:'2nd, 3rd, 5th, octave',ivs:[2,4,7,12]},{n:'+ minor 3rd, 4th, 6th',ivs:[2,3,4,5,7,9,12]},{n:'All, going up',ivs:ALLIV},{n:'All, up and down',ivs:ALLIV,down:true},{n:'All, played together',ivs:ALLIV,harm:true}]},
  chords:{name:'Name the chord',short:'Chords',sub:'what type',levels:[
    {n:'Major or minor',q:['maj','min']},{n:'+ diminished, augmented',q:['maj','min','dim','aug']},{n:'+ 7th chords',q:C7},{n:'Any inversion',q:C7,inv:true}]},
+ progs:{name:'Name the chord change',short:'Changes',sub:'I–IV, ii–V–I',levels:[
+   {n:'I–IV or I–V',q:['I IV','I V']},{n:'Two-chord changes',q:['I IV','I V','I vi','IV V','V I']},
+   {n:'Pop progressions',q:['I V vi IV','I vi IV V','I IV V I','vi IV I V']},
+   {n:'Jazz: ii–V–I and friends',q:['ii7 V7 Imaj7','Imaj7 vi7 ii7 V7','iii7 vi7 ii7 V7','IVmaj7 V7 iii7 vi7']},
+   {n:'Minor key',q:['i iv v','i VI VII','i iv V','i VII VI V']}]},
  scales:{name:'Name the scale',short:'Scales',sub:'what type',levels:[
    {n:'Major or minor',q:['major','minor']},{n:'+ harmonic minor, pentatonic, blues',q:['major','minor','harm','pent','blues']},
    {n:'+ modes',q:['major','minor','harm','pent','blues','dorian','mixo','lydian','phryg']}]}};
@@ -248,11 +267,65 @@ function ctx(){
   return ac;
 }
 const hz=m=>440*2**((m-69)/12);
-function tone(m,when,dur=1.3,vol=.5){
-  const a=ctx(),t=a.currentTime+when,f=hz(m),g=a.createGain();
+// ---------- instrument sounds (all made in code, no recordings) ----------
+const SNDS=['piano','guitar','voice','choir','keys','strings'];
+const SNDN={piano:'Piano',guitar:'Guitar',voice:'Voice',choir:'Choir',keys:'Electric piano',strings:'Strings'};
+const SNDH={piano:'bright, plucky',guitar:'plucked strings',voice:'one singer',choir:'many singers',keys:'soft, bell-like',strings:'smooth, bowed'};
+let curSnd='piano';
+function env(t,vol,atk,dur,rel){const g=ac.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+atk);g.gain.setValueAtTime(vol,t+Math.max(atk,dur-rel));g.gain.linearRampToValueAtTime(0,t+dur);g.connect(master);return g}
+function osc(type,f,t,end,dest){const o=ac.createOscillator();o.type=type;o.frequency.value=f;o.connect(dest);o.start(t);o.stop(end+.05);return o}
+function pianoTone(m,t,dur,vol){
+  const f=hz(m),g=ac.createGain();
   g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.008);g.gain.exponentialRampToValueAtTime(vol*.24,t+.35);g.gain.exponentialRampToValueAtTime(.0008,t+dur);
   g.connect(master);
-  [[1,.6],[2,.22],[3,.1],[4,.05]].forEach(([h,v])=>{const o=a.createOscillator(),og=a.createGain();o.type=h===1?'triangle':'sine';o.frequency.value=f*h;og.gain.value=v;o.connect(og);og.connect(g);o.start(t);o.stop(t+dur+.05)});
+  [[1,.6],[2,.22],[3,.1],[4,.05]].forEach(([h,v])=>{const og=ac.createGain();og.gain.value=v;og.connect(g);osc(h===1?'triangle':'sine',f*h,t,t+dur,og)});
+}
+// plucked string (Karplus-Strong), made once per note and kept
+const ksCache={};
+function ksBuf(m){
+  if(ksCache[m])return ksCache[m];
+  const sr=ac.sampleRate,len=Math.floor(sr*2.6),y=new Float32Array(len),D=sr/hz(m)-.5,p=Math.ceil(D)+2;
+  let last=0;for(let i=0;i<p;i++){last=.6*last+.4*(Math.random()*2-1);y[i]=last}
+  const at=x=>{const i=Math.floor(x),fr=x-i;return y[i]*(1-fr)+y[i+1]*fr};
+  for(let n=p;n<len;n++)y[n]=.996*.5*(at(n-D)+at(n-D-1));
+  let pk=0;for(let i=0;i<len;i++)pk=Math.max(pk,Math.abs(y[i]));for(let i=0;i<len;i++)y[i]*=.8/pk;
+  const b=ac.createBuffer(1,len,sr);b.getChannelData(0).set(y);return ksCache[m]=b;
+}
+function guitarTone(m,t,dur,vol){
+  const s=ac.createBufferSource();s.buffer=ksBuf(m);const g=env(t,vol*1.4,.002,dur+.2,.25);s.connect(g);s.start(t);s.stop(t+dur+.25);
+}
+// sung tone: buzzy source shaped by vowel resonances, with vibrato
+const VOWELS={ah:[[730,1],[1090,.5],[2440,.25]],oh:[[570,1],[840,.45],[2410,.2]],oo:[[300,1],[870,.35],[2240,.15]],ee:[[270,1],[2290,.4],[3010,.25]]};
+function sungTone(m,t,dur,vol,voices,vowel,atk){
+  const out=env(t,vol*3.2/Math.sqrt(voices),atk,dur+.15,.3),f=hz(m);
+  const mix=ac.createGain();mix.gain.value=1;
+  VOWELS[vowel].forEach(([fr,a])=>{const bp=ac.createBiquadFilter();bp.type='bandpass';bp.frequency.value=fr;bp.Q.value=7;const g=ac.createGain();g.gain.value=a;mix.connect(bp);bp.connect(g);g.connect(out)});
+  for(let v=0;v<voices;v++){
+    const det=voices>1?(v-(voices-1)/2)*7:0,o=osc('sawtooth',f*2**(det/1200),t,t+dur+.15,mix);
+    const lfo=ac.createOscillator(),lg=ac.createGain();lfo.frequency.value=4.8+Math.random()*1.4;lg.gain.setValueAtTime(0,t);lg.gain.linearRampToValueAtTime(f*.006,t+.35);
+    lfo.connect(lg);lg.connect(o.frequency);lfo.start(t);lfo.stop(t+dur+.2);
+  }
+}
+function keysTone(m,t,dur,vol){ // electric piano: a simple FM tine
+  const f=hz(m),g=ac.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol*.9,t+.005);g.gain.exponentialRampToValueAtTime(.0008,t+dur+.3);g.connect(master);
+  const c=osc('sine',f,t,t+dur+.3,g),mo=ac.createOscillator(),mg=ac.createGain();mo.frequency.value=f;
+  mg.gain.setValueAtTime(f*2.2,t);mg.gain.exponentialRampToValueAtTime(f*.15,t+.6);mo.connect(mg);mg.connect(c.frequency);mo.start(t);mo.stop(t+dur+.35);
+}
+function stringsTone(m,t,dur,vol){
+  const f=hz(m),out=env(t,vol*.55,.18,dur+.15,.3),lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=Math.min(5000,f*6);lp.connect(out);
+  [-6,6].forEach(d=>osc('sawtooth',f*2**(d/1200),t,t+dur+.15,lp));
+}
+let vowelNow='ah';
+function tone(m,when,dur=1.3,vol=.5){
+  const a=ctx(),t=a.currentTime+when;
+  switch(curSnd){
+    case 'guitar':return guitarTone(m,t+(vol<.5?Math.max(0,m-40)*.003:0),dur,vol);
+    case 'voice':return sungTone(m,t,dur,vol,1,vowelNow,.07);
+    case 'choir':return sungTone(m,t,dur,vol,3,vowelNow==='ee'?'oo':vowelNow,.2);
+    case 'keys':return keysTone(m,t,dur,vol);
+    case 'strings':return stringsTone(m,t,dur,vol);
+    default:return pianoTone(m,t,dur,vol);
+  }
 }
 let muteUntil=0;
 // steps: array of notes or arrays of notes (played together)
@@ -410,6 +483,13 @@ function makeQ(k){
       instr:'What kind of chord?',sub:'Played together, then one note at a time.',
       reveal:ok=>(ok?'Yes! ':'It was ')+CHORDS[id].n+' ('+nm(root)+(inv?', inversion '+inv:'')+')',hint:'Sounds '+CHORDS[id].h+'.'};
   }
+  if(k==='progs'){
+    const id=pick(L.q),key=pick([55,57,58,60,62]),minor=/^i( |$)/.test(id),home=vlead(key,minor?RN.i:RN.I);
+    return {k,kind:'choice',answer:id,steps:[home,[],...id.split(' ').map(c=>vlead(key,RN[c]))],gap:.9,dur:1.1,
+      choices:L.q.map(c=>({id:c,l:rnLabel(c),s:rnNums(c)+(PNAME[c]?' · '+PNAME[c]:'')})),
+      instr:'Which chord change?',sub:'Home chord first, then the change.',
+      reveal:ok=>(ok?'Yes! ':'It was ')+rnLabel(id)+' ('+rnNums(id)+')',hint:PNAME[id]?'Known as '+PNAME[id]+'.':'Listen for where the bass goes.'};
+  }
   const id=pick(L.q),root=pick([57,58,59,60,62]);
   return {k,kind:'choice',answer:id,steps:SCALES[id].iv.map(i=>root+i),gap:.32,dur:.9,
     choices:L.q.map(c=>({id:c,l:SCALES[c].n,s:SCALES[c].h})),
@@ -433,13 +513,15 @@ function newQ(){
 }
 function ask(){
   const q=D.q;let ms;
+  if(!q.snd){q.snd=S.snd==='mix'?pick(SNDS.filter(x=>x!==D.lastSnd)):S.snd;q.vow=pick(Object.keys(VOWELS))}
+  D.lastSnd=curSnd=q.snd;vowelNow=q.vow;
   if(q.firstGap){ // chord: block chord, pause, then arpeggio
     playSteps([q.steps[0]],1,1.4);const a=q.steps.slice(1);
     setTimeout(()=>{if(D&&D.q===q)playSteps(a,q.gap,1.1)},1200);
     ms=1200+((a.length-1)*q.gap+1.15)*1000;muteUntil=performance.now()+ms;
   }else ms=playSteps(q.steps,q.gap||.75,q.dur||1.3);
   if(q.k==='ints')lightPc(q.root,'ref');
-  $('listenTxt').textContent='Listen…';
+  $('listenTxt').textContent='Listen…';$('sndTag').textContent='Sound: '+SNDN[q.snd].toLowerCase();
   setTimeout(()=>{if(D&&D.q===q&&!D.locked)$('listenTxt').textContent='Listening'},ms);
 }
 function answerNote(m){ // heard or tapped note
@@ -552,6 +634,9 @@ $('checkBtn').onclick=async()=>{
   startLoop();
 };
 
+function renderSnd(){$('sndSeg').innerHTML=[['mix','Mix','changes each time'],...SNDS.map(k=>[k,SNDN[k],SNDH[k]])].map(([k,n,h])=>`<button data-snd="${k}" aria-pressed="${S.snd===k}">${n}<small>${h}</small></button>`).join('')}
+$('sndSeg').onclick=e=>{const b=e.target.closest('button');if(b){S.snd=b.dataset.snd;save();renderSnd();curSnd=S.snd==='mix'?pick(SNDS):S.snd;vowelNow='ah';[60,64,67].forEach((m,i)=>tone(m,i*.25,1))}};
+renderSnd();
 if(!micPossible&&S.mode!=='tap'){S.mode='tap';if(S.type==='ints')S.type='nameint'}
 renderToday();
 }
