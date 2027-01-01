@@ -106,7 +106,7 @@ main{flex:1;padding:20px 20px calc(env(safe-area-inset-bottom) + 24px);max-width
 .hist .r{display:grid;grid-template-columns:5.5em minmax(0,1fr) 3em;gap:10px;align-items:center;font-size:14px}
 .levels{display:flex;flex-direction:column;gap:14px}
 .trkh{display:flex;justify-content:space-between;gap:10px;font-size:15px}.trkh span{color:var(--soft);text-align:right}
-.pips{display:flex;gap:6px;margin-top:6px}.pips button{flex:1;border:2px solid var(--line);border-radius:10px;font-weight:600}
+.pips{display:flex;gap:5px;margin-top:6px}.pips button{flex:1;padding:0;border:2px solid var(--line);border-radius:10px;font-weight:600}
 .pips button[aria-pressed=true]{border-color:var(--field);background:var(--field);color:#fff}
 .meter{height:14px;background:var(--line);border-radius:7px;overflow:hidden}
 .meter i{display:block;height:100%;width:0;background:var(--acc);transition:width .08s}
@@ -847,7 +847,7 @@ function makeEngQ(k){
   const near=f=>'near '+nm(Math.round(69+12*Math.log2(f/440)));
   const ans=(ok,t)=>(ok?'Yes! ':'It was ')+t;
   if(k==='tone'){
-    const f=L.slide?any(70,9000):fresh(list(L.f));q.src='tone';q.a=fxTone(sr,1000);
+    const f=L.slide?any(70,9000):fresh(list(L.f).filter(x=>!L.guide||x!==1000));q.src='tone';q.a=fxTone(sr,1000);
     q.la=L.guide?'1 kHz guide':null;q.lb='Mystery tone';q.render=id=>fxTone(sr,+id);q.answer=String(f);
     if(!L.slide)q.choices=list(L.f).map(x=>({id:String(x),l:fHz(x),s:near(x)}));
     q.instr='What frequency is this?';q.sub=L.guide?'Compare it with the 1 kHz guide.':'A plain tone, with nothing to compare it to.';
@@ -1056,7 +1056,7 @@ function finishQ(ok){
   $('tally').textContent=D.first+' / '+D.asked+' first try';
   if(adapt(q.k))wait=Math.max(wait,2600);
   save();
-  setTimeout(nextQ,wait);
+  D.auto=setTimeout(nextQ,wait);
 }
 function nextQ(){
   if(!D)return;clearTimeout(D.auto);stopLoopSound();
@@ -1145,7 +1145,7 @@ $('slider').oninput=()=>{$('slideVal').textContent=fRead(sl2f(+$('slider').value
 $('slider').onchange=()=>{if(D&&D.q&&D.q.slide&&D.locked)audition(sl2f(+$('slider').value))};
 $('slideGo').onclick=()=>{if(D&&D.q&&D.q.slide&&!D.locked)answerSlide()};
 $('pad').addEventListener('pointerdown',e=>{e.preventDefault();const q=D&&D.q;if(!q||$('pad').disabled)return;tapAt(e.timeStamp/1000);$('pad').classList.add('hit');setTimeout(()=>$('pad').classList.remove('hit'),90)});
-['choices','ab','again','slide'].forEach(i=>$(i).addEventListener('pointerdown',()=>{if(D)clearTimeout(D.auto)}));
+['choices','ab','again','slide'].forEach(i=>$(i).addEventListener('pointerdown',()=>{if(D&&D.q&&D.q.kind==='ab')clearTimeout(D.auto)}));
 $('ab').onclick=e=>{const b=e.target.closest('button');if(b)pickAb(b.dataset.ab)};
 $('reveal').onclick=()=>{if(D&&D.q&&D.q.kind==='ab'&&D.locked)return nextQ();if(D&&D.q&&!D.locked){D.tries=Math.max(D.tries,1);finishQ(false)}};
 $('kb').addEventListener('pointerdown',e=>{
