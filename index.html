@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Ear trainer</title>
-<meta name="claude:search" content="A phone ear-training app for musicians and sound engineers. It plays a note or an interval, and you answer by playing it on your piano, singing it, or tapping a keyboard on screen; the microphone checks your answer. Musician drills cover finding notes, singing and naming intervals, chord types, chord changes such as I-IV-V and ii-V-I, scales, and reading notes and chords on treble, bass, alto and tenor clefs, played on piano, guitar, voice, choir, electric piano or strings. Engineer drills cover naming tones by frequency, boosts and cuts, resonances, volume differences, instrument balance and panning. Rhythm drills cover time signatures, tapping a rhythm back and finding the pulse, and Shuffle mixes everything at random. All run in timed 5, 15 or 25 minute sessions with levels that move up as you improve, a score at the end and a simple progress page.">
+<meta name="claude:search" content="A phone ear-training app for musicians and sound engineers. It plays a note or an interval, and you answer by playing it on your piano, singing it, or tapping a keyboard on screen; the microphone checks your answer. Musician drills cover finding notes, singing and naming intervals, chord types, chord changes such as I-IV-V and ii-V-I, scales, and reading notes and chords on treble, bass, alto and tenor clefs, sight singing short phrases with a count-in, played on piano, guitar, voice, choir, electric piano or strings. Engineer drills cover naming tones by frequency, boosts and cuts, resonances, volume differences, instrument balance and panning. Rhythm drills cover time signatures, tapping a rhythm back and finding the pulse, and Shuffle mixes everything at random. All run in timed 5, 15 or 25 minute sessions with levels that move up as you improve, a score at the end and a simple progress page.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Ear trainer">
@@ -51,8 +51,8 @@ main{flex:1;padding:20px 20px calc(env(safe-area-inset-bottom) + 24px);max-width
 .stat{background:var(--card);border-radius:14px;padding:12px}
 .stat b{display:block;font-family:Sora,sans-serif;font-size:28px}
 .stat span{font-size:13px;color:var(--soft)}
-.home{gap:20px}.home .label{font-family:inherit;line-height:1.5}.home .seg button{min-height:54px;font-size:18px}
-.seg.one{grid-template-columns:minmax(0,1fr)}.home .note{text-align:center}.home .ghost{margin-top:auto}
+.home{gap:16px}.home .label{font-family:inherit;line-height:1.5}.home .seg button{min-height:54px;font-size:18px}
+.seg.one{grid-template-columns:minmax(0,1fr)}.home .note{display:flex;justify-content:center;align-items:center;gap:8px;min-height:44px}.home .ghost{margin-top:auto}
 .inl{min-height:44px;padding:0 4px;font-weight:600;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
 /* exercise */
 .top{display:flex;justify-content:space-between;align-items:center;gap:10px}
@@ -73,6 +73,7 @@ main{flex:1;padding:20px 20px calc(env(safe-area-inset-bottom) + 24px);max-width
 .kb .k.ok{background:var(--good);color:#fff}
 .kb .k.ref{box-shadow:inset 0 -10px 0 #9db0ff}
 .kb .k.dim{opacity:.35}
+.beats{display:flex;justify-content:center;gap:14px}.beats i{width:22px;height:22px;border-radius:50%;background:var(--line)}.beats i.on{background:var(--acc)}
 .staff{background:#fff;color:#000;border-radius:14px;padding:4px 6px;min-height:80px;display:flex;align-items:center;justify-content:center;font-size:15px}.staff svg{width:100%;height:auto;display:block}
 .choices:has(>button:nth-child(7)){grid-template-columns:repeat(3,minmax(0,1fr))}
 .choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -148,7 +149,7 @@ main{flex:1;padding:20px 20px calc(env(safe-area-inset-bottom) + 24px);max-width
     </div>
     <div class="stack">
       <button class="big" id="hStart">Start</button>
-      <p class="note" id="hNote"><span id="hTxt"></span> <button class="inl" id="hAlt"></button></p>
+      <p class="note" id="hNote"><span id="hTxt"></span><button class="inl" id="hAlt"></button></p>
     </div>
     <button class="ghost" id="toCustom">Choose my own drill</button>
   </main>
@@ -214,6 +215,7 @@ main{flex:1;padding:20px 20px calc(env(safe-area-inset-bottom) + 24px);max-width
     <div class="lvl"><span id="lvlName"></span><span id="tally">0 / 0</span></div>
     <div class="prompt"><h2 id="instr">Listen…</h2><p id="sub"></p><p class="note" id="sndTag"></p></div>
     <div class="staff" id="staff" hidden></div>
+    <div class="beats" id="beatRow" hidden></div>
     <div class="result" id="result"></div>
     <div class="kb" id="kb"></div>
     <div class="ab" id="ab" hidden><button data-ab="a">Before</button><button data-ab="b">After</button></div>
@@ -277,6 +279,11 @@ main{flex:1;padding:20px 20px calc(env(safe-area-inset-bottom) + 24px);max-width
         <span class="heard" id="checkNote"></span>
       </div>
       <div class="meter" style="margin-top:10px"><i id="checkMeter"></i></div>
+    </div>
+    <div>
+      <div class="label">Sight-singing metronome</div>
+      <p class="note">The beat always shows as flashing dots. A click sound is only safe with headphones, because the microphone would hear it.</p>
+      <button class="ghost" id="clickBtn" style="margin-top:10px"></button>
     </div>
   </main>
 </section>
@@ -393,6 +400,7 @@ async function drawStaff(look){
   try{await loadVF()}catch(e){el.textContent='Couldn\'t load the music notation. Check your connection and tap Play again.';return}
   if(!D||!D.q||D.q.look!==look)return;
   el.textContent='';
+  if(look.sing)return drawSing(Vex.Flow,el,look);
   const F=Vex.Flow,W=250,H=look.grand?230:150,r=new F.Renderer(el,F.Renderer.Backends.SVG);r.resize(W,H);
   const c=r.getContext(),svg=el.querySelector('svg');svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.removeAttribute('width');svg.removeAttribute('height');
   const put=(clef,y,notes)=>{
@@ -407,6 +415,91 @@ async function drawStaff(look){
   if(look.grand){const a=put('treble',10,look.up),b=put('bass',110,[look.bass]);
     new F.StaveConnector(a,b).setType('brace').setContext(c).draw();new F.StaveConnector(a,b).setType('singleLeft').setContext(c).draw()}
   else put(look.clef||'treble',20,look.up);
+}
+// ---------- sight singing ----------
+const SKEYS={C:[0,0],G:[4,0],D:[1,0],A:[5,0],F:[3,0],Bb:[6,-1],Eb:[2,-1],Am:[5,0,1],Em:[2,0,1],Dm:[1,0,1],Gm:[4,-0,1],Cm:[0,0,1],Bm:[6,0,1]};
+const MAJS=[0,2,4,5,7,9,11],MINS=[0,2,3,5,7,8,10];
+function degNote(key,k){
+  const [tl,ta,mi]=SKEYS[key],li=((tl+k)%7+7)%7,up=Math.floor((tl+k)/7),sc=mi?MINS:MAJS;
+  const semis=sc[((k%7)+7)%7]+12*Math.floor(k/7);
+  return {l:li,o:4+up,a:NAT[tl]+ta+semis-(NAT[li]+12*up)};
+}
+const keyName=k=>{const [tl,ta,mi]=SKEYS[k];return LET[tl]+ACCS[ta]+(mi?' minor':' major')};
+function singQ(L){
+  const key=pick(L.keys),[lo,hi]=L.deg,bars=L.bars||1,durs=[];
+  for(let b=0;b<bars;b++){let left=4;while(left>0){const opts=[];if(L.rh.includes('q'))opts.push([1]);if(L.rh.includes('h')&&left>=2)opts.push([2]);if(L.rh.includes('e'))opts.push([.5,.5]);
+    const c=pick(opts);c.forEach(d=>durs.push(d));left-=c.reduce((a,b)=>a+b,0)}}
+  let d=L.start?pick(L.start):0;const degs=[d];
+  for(let i=1;i<durs.length;i++){let nd;do{const s=pick(L.steps);nd=d+(Math.random()<.5?s:-s)}while(nd<lo||nd>hi);degs.push(d=nd)}
+  if(L.cad)degs[degs.length-1]=(hi>=7&&degs[degs.length-2]>=4)?7:0;
+  const notes=degs.map((k,i)=>({...degNote(key,k),dur:durs[i]}));
+  const tonic=midiOf(degNote(key,0)),home=[0,2,4].map(k=>midiOf(degNote(key,k)));
+  const verb=S.mode==='sing'?'Sing':'Play';
+  return {kind:'sing',sing:true,key,bpm:L.bpm,notes,tonic,home,look:{sing:true,key,bars,notes,res:null},
+    steps:notes.flatMap(n=>[midiOf(n),...Array(n.dur*2-1).fill([])]),gap:30/L.bpm,dur:.9*60/L.bpm+.3,
+    instr:verb+' this',sub:keyName(key)+', '+L.bpm+' beats a minute. You hear the home chord, then a count of 4.',
+    reveal:ok=>ok?'All '+notes.length+' right!':'Here\'s how it goes.'};
+}
+function drawSing(F,el,look){
+  const W=360,H=150,r=new F.Renderer(el,F.Renderer.Backends.SVG);r.resize(W,H);
+  const c=r.getContext(),svg=el.querySelector('svg');svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.removeAttribute('width');svg.removeAttribute('height');
+  const st=new F.Stave(5,20,W-10);st.addClef('treble').addKeySignature(look.key).addTimeSignature('4/4');st.setContext(c).draw();
+  const DU={.5:'8',1:'q',2:'h',4:'w'},tick=[],notes=[],beams=[];let beat=0,pend=[];
+  look.notes.forEach((n,i)=>{
+    const sn=new F.StaveNote({clef:'treble',keys:[vfKey(n)],duration:DU[n.dur],auto_stem:true});
+    const col=look.res&&look.res[i];if(col)sn.setStyle({fillStyle:col,strokeStyle:col});
+    notes.push(sn);tick.push(sn);
+    if(n.dur===.5){pend.push(sn);if(pend.length===2){beams.push(new F.Beam(pend));pend=[]}}
+    beat+=n.dur;if(beat===4&&i<look.notes.length-1){tick.push(new F.BarNote());beat=0}
+  });
+  const v=new F.Voice({num_beats:4*look.bars,beat_value:4}).setMode(F.Voice.Mode.SOFT).addTickables(tick);
+  new F.Formatter().joinVoices([v]).format([v],W-st.getNoteStartX()-20);v.draw(c,st);beams.forEach(b=>b.setContext(c).draw());
+}
+function clickAt(t,acc){const a=ctx(),o=a.createOscillator(),g=a.createGain();o.frequency.value=acc?1600:1100;g.gain.setValueAtTime(.35,t);g.gain.exponentialRampToValueAtTime(.001,t+.04);o.connect(g);g.connect(master);o.start(t);o.stop(t+.05)}
+function beatDots(n,on){$('beatRow').innerHTML=Array.from({length:n},(_,i)=>`<i class="${i===on?'on':''}"></i>`).join('')}
+function singAsk(q){
+  const run=D.singRun=(D.singRun||0)+1,beat=60000/q.bpm,total=q.notes.reduce((a,n)=>a+n.dur,0);
+  $('kb').hidden=true;$('listenRow').style.visibility='visible';$('beatRow').hidden=false;$('result').textContent='';$('result').className='result';
+  q.look.res=null;drawStaff(q.look);onFrame=null;
+  $('sndTag').textContent=S.click?'Click on: use headphones.':'The dots show the beat.';
+  $('listenTxt').textContent='Home chord…';beatDots(4,-1);
+  const homeMs=playSteps([q.home,q.tonic],.9,1.1);
+  const t0=performance.now()+homeMs+300,tStart=t0+4*beat,tEnd=tStart+total*beat;
+  // beat flashes (and clicks if chosen) for the count-in and the phrase
+  const nb=4+total;
+  for(let b=0;b<nb;b++){
+    const at=t0+b*beat;
+    if(S.click)clickAt(ac.currentTime+(at-performance.now())/1000,b%4===0);
+    setTimeout(()=>{if(D&&D.singRun===run&&D.q===q){beatDots(4,b%4);$('listenTxt').textContent=b<4?'Count: '+(b+1):(S.mode==='sing'?'Sing!':'Play!')}},at-performance.now());
+  }
+  const frames=[];
+  onFrame=(f,t)=>{if(t>=tStart-beat*.6&&t<=tEnd+beat*.5)frames.push({t,m:f?69+12*Math.log2(f/440):null})};
+  setTimeout(()=>{if(!D||D.singRun!==run||D.q!==q||D.locked)return;onFrame=null;beatDots(4,-1);judgeSing(q,frames,tStart,beat)},tEnd-performance.now()+beat*.6);
+}
+function judgeSing(q,frames,tStart,beat){
+  let at=0,right=0;const notes=[],res=[];
+  q.notes.forEach((n,i)=>{
+    const s=tStart+at*beat,e=s+n.dur*beat,target=midiOf(n);at+=n.dur;
+    const win=frames.filter(f=>f.t>=s+.15*(e-s)&&f.t<=e+.15*beat),v=win.filter(f=>f.m!=null);
+    let col='#e5484d',msg='';
+    if(win.length&&v.length>=Math.max(2,win.length*.25)){
+      const ms=v.map(f=>f.m).sort((a,b)=>a-b),med=ms[ms.length>>1];let d=((med-target)%12+12)%12;if(d>6)d-=12;
+      if(Math.abs(d)<=.6){col='#1fa96b';right++;
+        const on=frames.find(f=>f.m!=null&&Math.abs(((f.m-target)%12+18)%12-6)<=.7&&f.t>=s-.5*beat&&f.t<=s+.6*beat);
+        if(on&&on.t-s>.35*beat)msg='late';else if(on&&on.t-s<-.35*beat)msg='early';}
+      else if(Math.abs(d)<1.5){col='#f59e0b';msg=d>0?'a bit sharp':'a bit flat'}
+      else msg='sounded like '+nm(Math.round(med));
+    }else msg='not heard';
+    res.push(col);if(msg)notes.push('note '+(i+1)+' '+msg);
+  });
+  q.look.res=res;drawStaff(q.look);
+  D.tries++;
+  const sum=right+' of '+q.notes.length+' right'+(notes.length?'. '+notes.slice(0,3).join(', ')+'.':'.');
+  q.hint=sum;
+  if(right===q.notes.length)return finishQ(true);
+  if(D.tries>=2)return finishQ(false);
+  $('result').className='result bad';$('result').textContent=right+' of '+q.notes.length+' right';
+  $('sub').textContent=sum.replace(/^[^.]*\.\s*/,'')||'So close.';$('listenTxt').textContent='Tap Play again to have another go';
 }
 const TRACKS={
  notes:{name:'Find the note',short:'Notes',sub:'find it',levels:[
@@ -431,6 +524,13 @@ const TRACKS={
    {n:'Triads in inversion',q:['maj','min'],roots:ROOTS1,inv:true},{n:'Seventh chords',q:['maj7','dom7','min7','hdim','dim7'],roots:ROOTS2},
    {n:'Sevenths over a bass note',q:['maj7','dom7','min7','hdim','dim7'],roots:ROOTS2,grand:true,inv:true},
    {n:'Big chords: 9ths, 11ths, 13ths',q:['add9','maj9','dom9','min9','min11','dom13','maj13'],roots:ROOTS2,grand:true}]},
+ sing:{name:'Sight singing',short:'Sight-sing',sub:'read and sing',mic:true,levels:[
+   {n:'Do re mi, slow',deg:[0,2],steps:[1],keys:['C'],bpm:60,rh:'q'},
+   {n:'First five notes',deg:[0,4],steps:[1],keys:['C','G','F'],bpm:66,rh:'q',start:[0,2,4]},
+   {n:'Skips and half notes, 2 bars',bars:2,deg:[0,5],steps:[1,2],keys:['C','G','F','D','Bb'],bpm:72,rh:'qh',start:[0,2,4],cad:true},
+   {n:'Leaps up to a 5th, eighth notes',bars:2,deg:[-1,7],steps:[1,2,3,4],keys:['C','G','F','D','Bb','A','Eb'],bpm:80,rh:'qhe',start:[0,2,4],cad:true},
+   {n:'Minor keys',bars:2,deg:[-1,7],steps:[1,2,3,4],keys:['Am','Em','Dm','Gm','Cm','Bm'],bpm:80,rh:'qhe',start:[0,2,4],cad:true},
+   {n:'Any key, leaps to an octave, faster',bars:2,deg:[-2,8],steps:[1,2,3,4,5,7],keys:Object.keys(SKEYS),bpm:96,rh:'qhe',start:[0,2,4,7],cad:true}]},
  scales:{name:'Name the scale',short:'Scales',sub:'what type',levels:[
    {n:'Major or minor',q:['major','minor']},{n:'+ harmonic minor, pentatonic, blues',q:['major','minor','harm','pent','blues']},
    {n:'+ modes',q:['major','minor','harm','pent','blues','dorian','mixo','lydian','phryg']}]}};
@@ -712,7 +812,7 @@ function yin(b,sr){
   }
   return null;
 }
-let gate=.01,nf=.002,cand=null,candN=0,emitted=null,lastRms=0,quiet=0,onNote=null,onLevel=null,loopOn=false;
+let gate=.01,nf=.002,cand=null,candN=0,emitted=null,lastRms=0,quiet=0,onNote=null,onLevel=null,onFrame=null,loopOn=false;
 function loop(){
   if(!loopOn)return;
   if(an){
@@ -721,11 +821,12 @@ function loop(){
     if(r<nf)nf=r;else nf+=(r-nf)*.002;gate=Math.max(.006,nf*4);
     onLevel&&onLevel(r);
     const muted=performance.now()<muteUntil;
-    if(r<gate||muted){quiet++;if(quiet>=2){emitted=null;cand=null;candN=0}}
+    if(r<gate||muted){onFrame&&onFrame(0,performance.now());quiet++;if(quiet>=2){emitted=null;cand=null;candN=0}}
     else{
       if(r>lastRms*2.2&&lastRms>0)emitted=null;
       quiet=0;
       const p=yin(buf,ac.sampleRate);
+      onFrame&&onFrame(p&&p.f>60&&p.f<2100?p.f:0,performance.now());
       if(p&&p.f>60&&p.f<2100){
         const m=Math.round(69+12*Math.log2(p.f/440));
         if(m===cand)candN++;else{cand=m;candN=1}
@@ -889,6 +990,7 @@ function makeQ(k){
       instr:'What kind of chord?',sub:'Played together, then one note at a time.',
       reveal:ok=>(ok?'Yes! ':'It was ')+CHORDS[id].n+' ('+nm(root)+(inv?', inversion '+inv:'')+')',hint:'Sounds '+CHORDS[id].h+'.'};
   }
+  if(k==='sing')return {k,...singQ(L)};
   if(k==='read')return {k,...readQ(L)};
   if(k==='sight')return {k,...sightQ(L)};
   if(k==='progs'){
@@ -983,8 +1085,8 @@ function makeRhyQ(k){
   }
   if(k==='tapb'){
     const beat=60/(78+Math.random()*(L.bars>1?30:22)),st=beat/4,all=[];for(let i=L.step;i<L.bars*16;i+=L.step)all.push(i);
-    const n=L.n0+Math.floor(Math.random()*(L.n1-L.n0+1)),pats=S.lv.tapb===0?all.filter(i=>i%4===0||Math.random()<.5):all;let p;
-    do{p=[0,...pats.map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).slice(0,n-1).map(x=>x[1])].sort((a,b)=>a-b)}while(new Set(p.slice(1).map((x,i)=>x-p[i])).size<2||p.length<4);
+    const n=L.n0+Math.floor(Math.random()*(L.n1-L.n0+1)),easy=()=>S.lv.tapb===0?all.filter(i=>i%4===0||Math.random()<.5):all;let p; // draw again each time: some draws have only even beats
+    do{p=[0,...easy().map(x=>[Math.random(),x]).sort((a,b)=>a[0]-b[0]).slice(0,n-1).map(x=>x[1])].sort((a,b)=>a-b)}while(new Set(p.slice(1).map((x,i)=>x-p[i])).size<2||p.length<4);
     const H=hits(),snd=pick(['x','s','t','k']),x=new Float32Array(Math.round((p[p.length-1]*st+.3)*sr)),put=(h,t,v)=>{const o=Math.round(t*sr);for(let i=0;i<h.length&&o+i<x.length;i++)x[o+i]+=h[i]*v};
     for(let i=0;i<L.bars*4;i++)if(i*4<=p[p.length-1])put(H.h,i*beat,.12);p.forEach(i=>put(H[snd],i*st,.55));
     q.a=q.b=x;q.once=true;q.pad=true;q.pat=p.map(i=>i*st);q.len=L.bars*4*beat;q.tol=Math.max(.09,L.step*st*.5);q.need=p.length;q.answer='';
@@ -1078,11 +1180,12 @@ function newQ(){
 }
 function ask(){
   const q=D.q;let ms;
-  if(q.kind==='ab'){$('sndTag').textContent='';$('staff').hidden=true;return askAb()}
+  if(q.kind==='ab'){$('sndTag').textContent='';$('staff').hidden=true;$('beatRow').hidden=true;return askAb()}
   if(!q.snd){q.snd=S.snd==='mix'||SM||S.side==='both'?pick(SNDS.filter(x=>x!==D.lastSnd)):S.snd;q.vow=pick(Object.keys(VOWELS))}
   D.lastSnd=curSnd=q.snd;vowelNow=q.vow;
-  $('staff').hidden=!q.look;
-  if(q.look&&(!q.shown||!$('staff').querySelector('svg'))){const first=!q.shown;q.shown=1;drawStaff(q.look);if(first){$('sndTag').textContent='';$('listenTxt').textContent='';return}}
+  $('staff').hidden=!q.look;$('beatRow').hidden=!q.sing;
+  if(q.sing&&!D.locked)return singAsk(q);
+  if(q.look&&!q.sing&&(!q.shown||!$('staff').querySelector('svg'))){const first=!q.shown;q.shown=1;drawStaff(q.look);if(first){$('sndTag').textContent='';$('listenTxt').textContent='';return}}
   if(q.firstGap){ // chord: block chord, pause, then arpeggio
     playSteps([q.steps[0]],1,1.4);const a=q.steps.slice(1);
     setTimeout(()=>{if(D&&D.q===q&&!D.swap)playSteps(a,q.gap,1.1)},1200);
@@ -1258,7 +1361,9 @@ $('kb').addEventListener('pointerdown',e=>{
 $('choices').onclick=e=>{const b=e.target.closest('button');if(b)answerChoice(b.dataset.id,b)};
 
 // ---------- progress ----------
-function renderProgress(){
+function renderClick(){$('clickBtn').textContent=S.click?'Click: on (headphones)':'Click: off'}
+$('clickBtn').onclick=()=>{S.click=!S.click;save();renderClick()};
+function renderProgress(){renderClick();
   const h=S.history.slice(-10).reverse();
   $('progLine').textContent=streak()+' day streak · '+S.history.length+' sessions';
   $('hist').innerHTML=h.length?h.map(x=>{const p=Math.round(100*x.first/Math.max(1,x.asked));const d=new Date(x.t);return `<div class="r"><span>${d.toLocaleDateString(undefined,{day:'numeric',month:'short'})}</span><div class="bar"><i style="width:${p}%"></i></div><span>${x.first}/${x.asked}</span></div>`}).join(''):'<p class="note">No sessions yet. Your scores will show here.</p>';
